@@ -33,6 +33,7 @@ test('file edition runs cold English and Spanish OCR; clean-page CER/WER/numeric
     await page.evaluate(async()=>{fileQueue=[];await db.pages.clear();});
   }
   fs.mkdirSync('test-results',{recursive:true});fs.writeFileSync('test-results/ocr-benchmark.json',JSON.stringify({clean:results,degraded:[],criteria:{cerMax:0.02,werMax:0.05,numericAccuracyMin:0.98}},null,2));
+  process.stdout.write('::notice title=OCR benchmark::'+JSON.stringify(results)+String.fromCharCode(10));
   for(const r of results){expect(r.cer,`${r.language} CER ${r.cer}; output=${r.hypothesis}`).toBeLessThanOrEqual(.02);expect(r.wer,`${r.language} WER ${r.wer}; output=${r.hypothesis}`).toBeLessThanOrEqual(.05);expect(r.numericAccuracy,`${r.language} numeric accuracy`).toBeGreaterThanOrEqual(.98);}
   expect(blocked).toEqual([]);
 });
