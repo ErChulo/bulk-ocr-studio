@@ -24,6 +24,11 @@ for (const edition of editions) {
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: unscanned corpus blocked`);
   ctx.piiScanState='done'; ctx.piiScanFingerprint=ctx.currentPiiFingerprint();
   assert.equal(ctx.piiExportBlocked(), false, `${edition}: current clean scan permits export`);
+  ctx.pbgcPiiFindings=[{status:'resolved',action:'redact',severity:'high'}];
+  assert.equal(ctx.piiExportBlocked(), true, `${edition}: reviewed but unapplied redaction blocks export`);
+  ctx.pbgcPiiFindings=[{status:'resolved',action:'retain',severity:'high'}];
+  assert.equal(ctx.piiExportBlocked(), false, `${edition}: explicit retain decision is distinct from redaction execution`);
+  ctx.pbgcPiiFindings=[];
   ctx.fileQueue[0].text += ' changed';
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: text edit invalidates scan`);
   ctx.piiScanFingerprint=ctx.currentPiiFingerprint(); ctx.piiExportOverride={acknowledgedAt:Date.now()};

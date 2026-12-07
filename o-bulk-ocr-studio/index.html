@@ -1402,7 +1402,9 @@
         }
 
         function piiExportBlocked() {
-            return !piiScanIsCurrent() || (getPiiUnresolved().length > 0 && !piiExportOverride);
+            if (!piiScanIsCurrent()) return true;
+            const redactionPending = pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved');
+            return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
         }
 
         function redactReviewedText(source, findings) {

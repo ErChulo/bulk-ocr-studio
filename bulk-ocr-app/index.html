@@ -1425,7 +1425,8 @@
         function piiExportBlocked() {
             // Acknowledgment is an exception for an already completed scan only.
             if (!piiScanIsCurrent()) return true;
-            return getPiiUnresolved().length > 0 && !piiExportOverride;
+            const redactionPending = pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved');
+            return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
         }
 
         function redactReviewedText(source, findings) {

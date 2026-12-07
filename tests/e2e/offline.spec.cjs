@@ -26,13 +26,22 @@ test('file edition executes English and Spanish OCR with no HTTP(S) requests', a
   }
   expect(blocked).toEqual([]);
 });
-test('PII export blocks unscanned corpus and allows clean completed scan only', async ({ page }) => {
-  await page.evaluate(()=>{fileQueue=[{id:'synthetic-clean',name:'synthetic.txt',path:'synthetic.txt',type:'text/plain',text:'Clean synthetic pension record',status:'completed'}];});
+test('PII scan blocks disclosure, applied redaction is rescanned, and corpus persists', async ({ page }) => {
+  await page.evaluate(async()=>{const d={id:'synthetic-pii',name:'synthetic.txt',path:'synthetic.txt',type:'text/plain',text:'Synthetic SSN 123-45-6789',status:'completed'};fileQueue=[d];await db.pages.put({...d});});
+  expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+  await page.evaluate(()=>runPbgcPiiScan());
+  await expect.poll(()=>page.evaluate(()=>piiScanState),{timeout:10000}).toBe('done');
+  expect(await page.evaluate(()=>pbgcPiiFindings.some(f=>f.type==='SSN'))).toBe(true);
+  expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+  await page.evaluate(async()=>{const f=pbgcPiiFindings.find(x=>x.type==='SSN');await updateFindingAction(f.id,'redact');});
+  expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+  await page.evaluate(async()=>{await applyRedactionsToQueue();await applyRedactionsToQueue();});
+  expect(await page.evaluate(()=>fileQueue[0].text.includes('123-45-6789'))).toBe(false);
   expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
   await page.evaluate(()=>runPbgcPiiScan());
   await expect.poll(()=>page.evaluate(()=>piiScanState),{timeout:10000}).toBe('done');
   expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
-  await page.evaluate(()=>{fileQueue[0].text+=' changed';});
-  expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect.poll(()=>page.evaluate(()=>fileQueue.some(f=>f.id==='synthetic-pii')),{timeout:10000}).toBe(true);
   expect(blocked).toEqual([]);
 });
