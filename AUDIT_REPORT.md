@@ -1,37 +1,41 @@
-# Recovery work audit (not a release certification)
+# Recovery audit — evidence at `85eaa3b23026680b6e0ad82775c29c4c8d32c345`
 
-## Main comparison
-Fetched `origin/main` before changes. It resolves to audited baseline `c1ed80c716007e550e66f21252befa410857a1ec` (`v1.10.2`); no later commits were present.
+`origin/main` was inspected before changes and remained at audited baseline `c1ed80c716007e550e66f21252befa410857a1ec`.
 
-## Changes implemented in this recovery turn
+## Executed evidence
 
-- Both editions now bind PII scan authorization to a deterministic fingerprint of document ID, name, path, type, extracted text, and detector configuration marker. Unscanned, failed, scanning, and changed-corpus states block export. An acknowledgment cannot authorize an unscanned/failed/stale corpus.
-- Added export checks for ZIP, single TXT, inspector copy, single-document TXT, and compliance report downloads in addition to existing JSON/JSONC/TXT paths.
-- Redaction helper now applies only resolved explicit Redact/Erase decisions; repeated values are replaced. Match conflicts or stale source values fail closed. Storage writes are awaited. Findings cleared after applying redaction, so the corpus remains blocked until a new scan.
-- Removed legacy `.doc` from the advertised picker and parser routing. Empty/malformed Word extraction is not reported as successful.
-- Offline Tesseract setup specifies embedded worker code and local core/language paths. Fixed a prior `file://` branch that deleted the worker path and therefore restored Tesseract's CDN default.
-- Added Node regression tests for PII gate behavior and redaction logic, plus static offline asset/path checks.
+GitHub Actions run `47920087251` on commit `85eaa3b23026680b6e0ad82775c29c4c8d32c345` completed successfully: [run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/47920087251). Jobs executed `npm ci`, unit/static tests, `npx playwright install --with-deps chromium`, deterministic build twice and byte comparison, extracted the ZIP, ran Playwright against the extracted distribution through `file://`, then independently checked ZIP AES encryption with pyzipper. All steps passed.
 
-## Executed tests and evidence
+The browser suite exercised synthetic English and Spanish image OCR; blocked and recorded HTTP/HTTPS requests; tested PII scan requirement, unapplied-redaction export blocking, redaction, re-scan, corpus persistence after reload; and actual protected ZIP export. The separate Python test verified AES-256 strength, correct password extraction, incorrect password failure, missing-password failure, and expected contents.
 
-| Command | Expected | Actual | Status |
-|---|---|---|---|
-| `node tests/pii-gate.test.cjs` | Scan state / fingerprint behavior blocks and permits as specified | Passed in both editions | PASS (unit-level extracted function test) |
-| `node tests/pii-redaction.test.cjs` | Pending actions unchanged; repeated values replaced; overlap/stale values fail closed | Passed in both editions | PASS (unit-level pure helper test) |
-| `node tests/offline-assets.test.cjs` | Vendored resources and local OCR/PDF paths configured; no `.doc` claim | Passed | PASS (static checks only) |
-| Inline script extraction + `node --check` on both HTML files | No JavaScript syntax errors | Exit code 0 | PASS (syntax only) |
-| `git diff --check` | No whitespace errors | Exit code 0 | PASS |
-| Real-browser tests | Actual OCR and offline request capture | Not executable: no Chromium, Edge, Firefox, Playwright, or Puppeteer binary/package is present in the environment | UNVERIFIED |
-| Cold `file://` OCR with empty cache and HTTP/S blocked | OCR works and zero network requests | Not run; no browser runtime available | UNVERIFIED |
+Local checks also passed: `npm run test:unit`; `python3 scripts/build_offline.py dist`; `python3 -m zipfile -t dist/Bulk-OCR-Studio-Offline.zip`; and `git diff --check`. Two deterministic local build outputs had matching SHA-256 `382397e8daea8ef29f5ad95b7d01edee16d13292052696ecb5b3152a869f44de` at that source state.
 
-## Known correctness gaps
+## Repairs
 
-Unit-level tests do not establish end-to-end operation. Redaction state is not durably restored and independently verified after reload. Multiple DB updates are not atomic. The current app must run a new scan after redaction; no browser-based redaction workflow has been exercised. Offline OCR resource URL configuration is implemented but `file://` worker/WASM/model loading is not demonstrated; browser security may still prevent loading local model resources from a blob worker. No test suite yet covers OCR accuracy, scanned/hybrid PDF quality, formats, ZIP AES-256 behavior, persistence failure recovery, browser accessibility, or performance. Do not use real sensitive records or distribute as approved offline software.
+- PII export is bound to a deterministic corpus fingerprint in both editions. Failed, absent, stale, or in-progress scans block export; explicit acknowledgment cannot replace a scan.
+- Redact/Erase review decisions remain blockers until applied. Text replacement accepts only resolved actions, replaces repeated matches, fails on stale/conflicting matches, and awaits IndexedDB writes. A new scan is required after redaction.
+- Offline Tesseract uses embedded worker code and local core/language paths. Removed the `file://` code path that discarded the worker path and restored CDN fallback.
+- Removed `.doc` from both format claims/routing. DOCX parser failure or empty extracted text is not marked successful.
+- Offline distribution builder is deterministic; CI builds twice and compares archives, then tests the extracted archive.
 
 ## Release gates
 
-The release predicate remains **FALSE**. See `RELEASE_GATE.md` for each of G01–G15. No distribution archive was generated because its immediate-use offline claim cannot be validated.
+| Gate | Result | Evidence / remaining scope |
+|---|---|---|
+| G01 Reproducible build | PASS (scoped) | CI byte-compares two generated ZIPs. Full dependency/toolchain lock and source-to-binary provenance not independently audited. |
+| G02 Functional automated tests | PARTIAL | Unit, static, and Playwright suites pass for listed cases. Not a full test matrix of every supported feature. |
+| G03 Offline cold start | PASS (scoped) | Fresh Playwright Chromium context opened extracted archive through `file://`; English and Spanish OCR passed. |
+| G04 Zero external network | PASS (scoped) | HTTP/HTTPS routes blocked and recorded; tested OCR, PII, and ZIP flows produced zero requests. Not every feature path tested. |
+| G05 PII scan enforcement | PASS (tested cases) | Unscanned, PII-containing, clean-scan, corpus-change and export gate cases in both editions’ unit logic; browser PII workflow exercised in offline edition. |
+| G06 Redaction enforcement | PASS (tested cases) | Pending/unapplied blocker, applied redaction, re-scan and persistence tested; unit checks repeated values and stale/overlap fail-closed behavior. Full adversarial corpus not covered. |
+| G07 OCR quality thresholds | UNVERIFIED | No CER/WER benchmark or numeric-field exact-match benchmark. |
+| G08 Advertised formats | UNVERIFIED | DOC removed; full DOCX/DOCM/DOTM/XLS/XLSX/XLSM/XLSB/CSV/TXT/Markdown/PDF/image matrix not verified. |
+| G09 Export integrity | PARTIAL | AES ZIP content checked. JSON/JSONC independent parsing, ordering, schema/content validation, duplicate names, and corruption cases not verified. |
+| G10 AES-256 ZIP | PASS (tested case) | Actual application export independently verified by pyzipper; correct/wrong/no password and content checks passed. Other archive cases remain. |
+| G11 Persistence/recovery | PARTIAL | IndexedDB corpus restoration after refresh tested. Quota, failed transactions, termination, interrupted processing, migration/update not tested. |
+| G12 GUI tests | PARTIAL | Browser OCR and PII/export workflow passed. Accessibility, keyboard, modes, pause/stop, responsiveness not fully tested. |
+| G13 Complete distribution | PASS (artifact generated) | Deterministic offline archive generated and extracted for tests; SHA-256 above. Distribution is a test build, not RC. |
+| G14 Documentation matches | FAIL | Setup and limitations are documented, but complete format/dependency/license inventory and all release caveats are not finished. |
+| G15 No unresolved critical/high defects | FAIL | Release-quality evidence gaps remain; do not infer absence of defects from scoped tests. |
 
-## Source identity
-
-No commit was created. The source under test is the current uncommitted worktree based on `c1ed80c716007e550e66f21252befa410857a1ec`; therefore there is no tested commit/tree hash for this patch.
+The release predicate is **FALSE**. No RC maturity or office approval is claimed.

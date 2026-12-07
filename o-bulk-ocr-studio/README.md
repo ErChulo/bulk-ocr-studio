@@ -1,18 +1,18 @@
 # Offline Bulk OCR Studio (`o-bulk-ocr-studio`)
 
 ![Version](https://img.shields.io/badge/version-v1.10.2--offline-blue.svg)
-![Air-Gapped](https://img.shields.io/badge/air--gapped-100%25-success.svg)
+![Offline test](https://img.shields.io/badge/offline-tested%20in%20CI-blue.svg)
 ![IndexedDB](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 
-**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) is a 100% air-gapped, zero-internet-required variant of Bulk OCR Studio. It is specifically built for restricted enterprise and office environments where Python installations, network calls, and external server connections are strictly forbidden.
+**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime libraries. A cold-cache Chromium test through `file://` processed synthetic English and Spanish images with HTTP/HTTPS requests blocked. This does not verify every feature, browser policy, or file format. The application is a technical test build, not an approved office release.
 
 ---
 
 ## 🔒 100% Offline & Vendored Architecture
 All core JavaScript libraries—including **Tesseract.js**, **PDF.js**, **SheetJS (xlsx)**, **zip.js** (real WinZip AE-2 AES-256 support), and **Lucide Icons**—are locally vendored inside the `./vendor/` directory and referenced via relative paths.
 
-* **Zero External Calls**: Once placed on your local machine or laptop, you can unplug your internet entirely. The app runs completely inside your browser's sandboxed WebAssembly and Web Worker environment.
+* **Network test scope**: The CI browser test blocked and recorded HTTP/HTTPS requests during tested OCR, PII, and export flows. Other actions and managed-browser policies still need testing.
 * **IndexedDB Caching**: Document processing, regex searches, low-confidence word reviews, and JSONC exports all execute locally with zero data leakage.
 
 ---
