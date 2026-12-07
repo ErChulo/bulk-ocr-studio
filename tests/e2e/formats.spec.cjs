@@ -18,7 +18,7 @@ test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR s
  const after=await page.evaluate(async()=>{await startBatchOCR();return fileQueue.map(f=>({name:f.name,text:f.text,path:f.path,status:f.status}));});
  for(const ext of ['png','jpg','webp','bmp'])expect(after.find(f=>f.name===`image.${ext}`).text).toContain('SYNTHETIC IMAGE 24680');
  expect(after.find(f=>f.name==='image.gif').text).toContain('GIF FIRST FRAME 13579');expect(after.find(f=>f.name==='image.gif').text).not.toContain('GIF SECOND FRAME');
- expect(after.find(f=>f.name.includes('(p. 1)')).text).toContain('page one 11111');expect(after.find(f=>f.name.includes('(p. 2)')).text).toContain('page two 22222');expect(after.find(f=>f.name.includes('scanned.pdf')).text).toContain('SYNTHETIC IMAGE 24680');expect(requests).toEqual([]);
+ expect(after.find(f=>f.name.includes('(p. 1)')).text).toContain('page one printed benefit 11111');expect(after.find(f=>f.name.includes('(p. 2)')).text).toContain('page two printed benefit 22222');expect(after.find(f=>f.name.includes('scanned.pdf')).text).toContain('SYNTHETIC IMAGE 24680');expect(requests).toEqual([]);
 });
 test('corrupt content and incorrect extensions are not reported as successful; unsupported formats rejected',async({page})=>{
  await page.goto(app,{waitUntil:'domcontentloaded'});
