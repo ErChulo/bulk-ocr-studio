@@ -5,7 +5,7 @@
 ![IndexedDB](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 
-**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime libraries. A cold-cache Chromium test through `file://` processed synthetic English and Spanish images with HTTP/HTTPS requests blocked. This does not verify every feature, browser policy, or file format. The application is a technical test build, not an approved office release.
+**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles local runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. The tests do not prove every feature or managed-browser policy. This is a technical test build, not an approved office release. See `VENDOR_INVENTORY.md` for known provenance gaps.
 
 ---
 
