@@ -22,7 +22,12 @@ jobs:
       - name: Install Playwright Chromium
         run: |
           set -o pipefail
-          npx playwright install --with-deps chromium 2>&1 | tee playwright-install.log
+          npx playwright install --with-deps chromium 2>&1 | tee playwright-install.log || {
+            echo 'Playwright download failed; checking for runner-provided Chrome.'
+            command -v google-chrome || { cat playwright-install.log; exit 1; }
+            echo 'PLAYWRIGHT_CHROMIUM_CHANNEL=chrome' >> "$GITHUB_ENV"
+            echo 'Using runner-provided Chrome via Playwright channel=chrome.'
+          }
       - name: Real-browser offline tests
         run: npm run test:e2e
       - name: Build offline archive
