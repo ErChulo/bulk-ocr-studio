@@ -14,7 +14,7 @@ doc=Document();doc.add_paragraph('Synthetic DOCX content 34567');doc.save(out/'s
 (out/'sample.docm').write_bytes((out/'sample.docx').read_bytes());(out/'sample.dotm').write_bytes((out/'sample.docx').read_bytes())
 wb=Workbook();ws=wb.active;ws.append(['label','value']);ws.append(['Synthetic',98765]);wb.save(out/'sample.xlsx');(out/'sample.xlsm').write_bytes((out/'sample.xlsx').read_bytes())
 w=xlwt.Workbook();s=w.add_sheet('Data');s.write(0,0,'Synthetic');s.write(0,1,98765);w.save(str(out/'sample.xls'))
-p=canvas.Canvas(str(out/'two-page.pdf'),pagesize=(612,792));p.drawString(72,720,'Synthetic PDF page one 11111');p.showPage();p.drawString(72,720,'Synthetic PDF page two 22222');p.showPage();p.save()
+p=canvas.Canvas(str(out/'two-page.pdf'),pagesize=(612,792));p.drawString(72,720,'Synthetic PDF page one printed benefit 11111');p.showPage();p.drawString(72,720,'Synthetic PDF page two printed benefit 22222');p.showPage();p.save()
 # A scanned, image-only single-page PDF exercises the PDF-to-OCR path.
 from reportlab.lib.utils import ImageReader
 scanned=canvas.Canvas(str(out/'scanned.pdf'),pagesize=(612,792));scanned.drawImage(ImageReader(str(out/'image.png')),56,580,width=500,height=100);scanned.showPage();scanned.save()
