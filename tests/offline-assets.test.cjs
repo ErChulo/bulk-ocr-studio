@@ -8,4 +8,5 @@ assert.match(html,/corePath:\s*'\.\/vendor\/core\/'/);
 assert.match(html,/langPath:\s*'\.\/vendor\/langs'/);
 assert.match(html,/pdfjsLib\.GlobalWorkerOptions\.workerSrc\s*=\s*'\.\/vendor\/pdf\.worker\.min\.js'/);
 assert(!/\.doc(?:,|\|)/.test(html),'legacy DOC must not be advertised');
+assert(!/\.xlsb|\.tiff|image\/tiff/.test(html),'unverified XLSB and TIFF must not be advertised or accepted');
 console.log('PASS static offline asset and local-path checks (does not prove file:// runtime behavior)');

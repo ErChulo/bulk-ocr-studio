@@ -139,7 +139,7 @@
                     </div>
 
                     <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" onchange="handleFileSelection(event)">
-                    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.txt,.csv,.xlsx,.xls,.xlsm,.xlsb,.docx,.dotm,.docm,.md" class="hidden" onchange="handleFileSelection(event)">
+                    <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,.pdf,.txt,.csv,.xlsx,.xls,.xlsm,.docx,.dotm,.docm,.md" class="hidden" onchange="handleFileSelection(event)">
 
                     <div id="dropZone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-2xl p-3 text-center transition-all bg-black/60 hover:bg-black cursor-pointer group/drop"
                          ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="document.getElementById('fileInput').click()">
@@ -1821,14 +1821,16 @@
         }
 
         function isSupportedFile(file) {
-            const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/tiff', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-            return validTypes.includes(file.type) || /\.(png|jpe?g|webp|bmp|tiff|gif|pdf|txt|csv|md|xlsx|xls|xlsm|xlsb|docx|dotm|docm)$/i.test(file.name);
+            const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+            return validTypes.includes(file.type) || /\.(png|jpe?g|webp|bmp|gif|pdf|txt|csv|md|xlsx|xls|xlsm|docx|dotm|docm)$/i.test(file.name);
         }
 
         function handleFileSelection(e) {
             const rawFiles = Array.from(e.target.files);
             const validFiles = rawFiles.filter(isSupportedFile);
-            processIncomingFiles(validFiles);
+            const rejected = rawFiles.length - validFiles.length;
+            if (rejected) showToast(rejected + ' unsupported or invalid file(s) were not processed.', 'alert-circle');
+            if (validFiles.length) processIncomingFiles(validFiles);
             e.target.value = '';
         }
 
@@ -1852,6 +1854,10 @@
                             
                             for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
                                 const page = await pdfDoc.getPage(pageNum);
+                                const textContent = await page.getTextContent();
+                                const nativeItems = (textContent.items || []).filter(x => typeof x.str === 'string' && x.str.trim());
+                                const nativeText = nativeItems.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim();
+                                const hasUsableNativeText = nativeText.length >= 30 && /[A-Za-z0-9]{3}/.test(nativeText);
                                 const viewport = page.getViewport({ scale: 2.0 });
                                 const canvas = document.createElement('canvas');
                                 const context = canvas.getContext('2d');
@@ -1871,13 +1877,17 @@
                                         id,
                                         file: pageFile,
                                         name: `${file.name} (p. ${pageNum})`,
-                                        path: pageFile.name,
-                                        size: pageFile.size,
-                                        type: pageFile.type,
-                                        isOcrNeeded: true,
-                                        status: 'pending',
-                                        progress: 0,
-                                        text: '',
+                                        path: file.webkitRelativePath || file.name,
+                                        sourceFilename: file.name,
+                                        pageNumber: pageNum,
+                                        extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
+                                        sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
+                                        size: file.size,
+                                        type: file.type || 'application/pdf',
+                                        isOcrNeeded: !hasUsableNativeText,
+                                        status: hasUsableNativeText ? 'completed' : 'pending',
+                                        progress: hasUsableNativeText ? 1 : 0,
+                                        text: hasUsableNativeText ? nativeText : '',
                                         lowConfidenceWords: [],
                                         error: null,
                                         previewUrl
@@ -1889,8 +1899,13 @@
                                         name: itemData.name,
                                         size: itemData.size,
                                         type: itemData.type,
-                                        status: 'pending',
-                                        text: '',
+                                        path: itemData.path,
+                                        sourceFilename: itemData.sourceFilename,
+                                        pageNumber: itemData.pageNumber,
+                                        extractionMethod: itemData.extractionMethod,
+                                        sourceCoordinates: itemData.sourceCoordinates,
+                                        status: itemData.status,
+                                        text: itemData.text,
                                         lowConfidenceWords: [],
                                         blob: pageFile
                                     });
@@ -1960,7 +1975,7 @@
                             showToast(`Failed to parse Word file: ${file.name}`, 'alert-circle');
                         }
                     }
-                    else if (['xlsx', 'xls', 'xlsm', 'xlsb'].includes(ext)) {
+                    else if (['xlsx', 'xls', 'xlsm', '].includes(ext)) {
                         try {
                             const arrayBuffer = await file.arrayBuffer();
                             const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
@@ -2140,7 +2155,11 @@
                         id: p.id,
                         file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
                         name: p.name,
-                        path: p.name,
+                        path: p.path || p.name,
+                        sourceFilename: p.sourceFilename || p.name,
+                        pageNumber: p.pageNumber || null,
+                        extractionMethod: p.extractionMethod || null,
+                        sourceCoordinates: p.sourceCoordinates || null,
                         size: p.size,
                         type: p.type,
                         isOcrNeeded: p.status !== 'completed',

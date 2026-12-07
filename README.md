@@ -29,10 +29,10 @@ The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](ht
 
 ### 1. What It Does
 * **Multi-Format Ingestion**: Ingests individual files, entire local directories, or drag-and-drop batches spanning:
-  * **Images**: PNG, JPG, WEBP, BMP, TIFF, GIF (via Tesseract.js OCR, with vendored English + Spanish offline models)
+  * **Images**: PNG, JPG, WEBP, BMP, GIF (first frame only; TIFF is not supported)
   * **PDF Documents**: Multi-page PDFs (automatically split and rendered page-by-page into high-resolution canvases)
   * **Word Documents**: `.docx`, `.doc`, `.dotm`, `.docm` (macro-enabled) via mammoth.js
-  * **Spreadsheets**: Excel (`.xlsx`, `.xls`) plus macro-enabled `.xlsm`/`.xlsb` via SheetJS
+  * **Spreadsheets**: Excel `.xls`, `.xlsx`, and `.xlsm` via SheetJS; `.xlsb` is not supported
   * **Tabular Data**: CSV files
   * **Text & Markdown**: `.txt` and `.md` files with zero overhead
 * **Per-Page Processing & Inspection**: Inspect, review, and manually edit extracted text page-by-page side-by-side with original document previews and VS Code-style file icons.

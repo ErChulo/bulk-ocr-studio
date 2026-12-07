@@ -20,5 +20,5 @@ All core JavaScript libraries—including **Tesseract.js**, **PDF.js**, **SheetJ
 ## 🚀 Quick Start
 
 1. Open `o-bulk-ocr-studio/index.html` directly in any modern desktop/laptop browser (Chrome, Safari, Firefox, Edge).
-2. Drag and drop your folders of images, PDFs, CSVs, or Excel spreadsheets.
+2. Add PNG, JPG, WEBP, BMP, GIF (first frame only), PDF, DOCX/DOCM/DOTM, XLS/XLSX/XLSM, CSV, TXT, or Markdown files. Legacy DOC, XLSB, and TIFF are not supported.
 3. Review low-confidence words, configure LLM schemas/prompts, and export schema-compliant `.jsonc` payloads for downstream LLMs!

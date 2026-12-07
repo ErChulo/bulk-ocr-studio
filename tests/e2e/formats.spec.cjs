@@ -1,0 +1,31 @@
+const {test,expect}=require('@playwright/test');const path=require('node:path');const {pathToFileURL}=require('node:url');
+const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-ocr-studio/index.html')).href;
+test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR supported image frames',async({page})=>{
+ const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
+ const base='tests/fixtures/';const names=['clean.txt','notes.md','table.csv','sample.docx','sample.docm','sample.dotm','sample.xls','sample.xlsx','sample.xlsm','two-page.pdf','scanned.pdf','image.png','image.jpg','image.webp','image.bmp','image.gif'];
+ await page.locator('#fileInput').setInputFiles(names.map(n=>path.resolve(base,n)));
+ await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:30000}).toBe(17);
+ const pre=await page.evaluate(()=>fileQueue.map(f=>({name:f.name,path:f.path,text:f.text,status:f.status,ocr:f.isOcrNeeded,method:f.extractionMethod,page:f.pageNumber,source:f.sourceFilename})));
+ expect(pre.filter(f=>['sample.docx','sample.docm','sample.dotm'].includes(f.name)).every(f=>f.text.includes('Synthetic DOCX content 34567'))).toBe(true);
+ expect(pre.find(f=>f.name==='clean.txt').text).toContain('SYNTHETIC TEXT 12345');expect(pre.find(f=>f.name==='notes.md').text).toContain('Benefit value 67890');expect(pre.find(f=>f.name==='table.csv').text).toContain('$123.45');
+ expect(pre.filter(f=>['sample.xls','sample.xlsx','sample.xlsm'].includes(f.name)).every(f=>f.text.includes('Synthetic')&&f.text.includes('98765'))).toBe(true);
+ const pdf=pre.filter(f=>f.source==='two-page.pdf');expect(pdf.map(f=>f.page)).toEqual([1,2]);expect(pdf.every(f=>f.method==='native_pdf_text'&&f.status==='completed'&&!f.ocr)).toBe(true);expect(pdf.map(f=>f.path)).toEqual(['two-page.pdf','two-page.pdf']);
+ expect(pre.filter(f=>f.ocr).length).toBe(6);expect(pre.find(f=>f.source==='scanned.pdf').method).toBe('pdf_ocr');
+ await page.locator('#ocrLang').selectOption('eng');await page.locator('#startBtn').click();await expect.poll(()=>page.evaluate(()=>fileQueue.filter(f=>f.isOcrNeeded).every(f=>f.status==='completed')),{timeout:180000}).toBe(true);
+ const after=await page.evaluate(()=>fileQueue.map(f=>({name:f.name,text:f.text,path:f.path})));
+ for(const ext of ['png','jpg','webp','bmp'])expect(after.find(f=>f.name===`image.${ext}`).text).toContain('SYNTHETIC IMAGE 24680');
+ expect(after.find(f=>f.name==='image.gif').text).toContain('GIF FIRST FRAME 13579');expect(after.find(f=>f.name==='image.gif').text).not.toContain('GIF SECOND FRAME');
+ expect(after.find(f=>f.name.includes('(p. 1)')).text).toContain('page one 11111');expect(after.find(f=>f.name.includes('(p. 2)')).text).toContain('page two 22222');expect(after.find(f=>f.name.includes('scanned.pdf')).text).toContain('SYNTHETIC IMAGE 24680');expect(requests).toEqual([]);
+});
+test('corrupt content and incorrect extensions are not reported as successful; unsupported formats rejected',async({page})=>{
+ await page.goto(app,{waitUntil:'domcontentloaded'});
+ const accepted=await page.evaluate(()=>({tiff:isSupportedFile(new File(['x'],'bad.tiff',{type:'image/tiff'})),xlsb:isSupportedFile(new File(['x'],'bad.xlsb',{type:'application/vnd.ms-excel.sheet.binary.macroEnabled.12'}))}));
+ expect(accepted).toEqual({tiff:false,xlsb:false});
+ await page.locator('#fileInput').setInputFiles({name:'corrupt.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from('not an Open XML document')});
+ await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:2000}).toBe(0);
+ expect(await page.locator('body').innerText()).toContain('Failed to parse Word file');
+ await page.locator('#fileInput').setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('not a PNG')});
+ await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:10000}).toBe(1);
+ await page.locator('#ocrLang').selectOption('eng');await page.locator('#startBtn').click();
+ await expect.poll(()=>page.evaluate(()=>fileQueue[0].status),{timeout:60000}).toBe('error');
+});
