@@ -139,7 +139,7 @@
                     </div>
 
                     <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" onchange="handleFileSelection(event)">
-                    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.txt,.csv,.xlsx,.xls,.xlsm,.xlsb,.doc,.docx,.dotm,.docm,.md" class="hidden" onchange="handleFileSelection(event)">
+                    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.txt,.csv,.xlsx,.xls,.xlsm,.xlsb,.docx,.dotm,.docm,.md" class="hidden" onchange="handleFileSelection(event)">
 
                     <div id="dropZone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-2xl p-3 text-center transition-all bg-black/60 hover:bg-black cursor-pointer group/drop"
                          ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="document.getElementById('fileInput').click()">
@@ -958,7 +958,8 @@
         
         // PBGC PII Detector & Redaction Engine (IM 05-09 Privacy Program / IM 10-03 Protecting PII / IM 15-03 Records Management)
         let pbgcPiiFindings = [];
-        let piiScanState = 'not_scanned'; // 'not_scanned' | 'scanning' | 'done'
+        let piiScanState = 'not_scanned'; // not_scanned | scanning | scan_failed | done
+        let piiScanFingerprint = null;
         let piiLastScanAt = null;
         let piiScanLock = false;
         let piiScanId = 0;
@@ -974,6 +975,11 @@
             }
             return (h >>> 0).toString(36);
         }
+
+        function currentPiiFingerprint() {
+            return piiHash(JSON.stringify({detectorConfig:'pbgc-pii-detectors-v1',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||d.fileName||''),path:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))}));
+        }
+        function piiScanIsCurrent() { return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint(); }
 
         function piiEsc(str) {
             return String(str == null ? '' : str)
@@ -1129,7 +1135,9 @@
                 // Minimum perceptible feedback floor (per UX guidance: spinner for operations > 300ms)
                 await new Promise(r => setTimeout(r, 450));
 
+                const fingerprintAtStart = currentPiiFingerprint();
                 const diag = computePiiDiag();
+                if (diag.failedDetectors && diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
                 const scanId = ++piiScanId;
                 const fresh = computePiiCorpus(diag, scanId);
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
@@ -1151,7 +1159,9 @@
                     return f;
                 });
 
+                if (fingerprintAtStart !== currentPiiFingerprint()) throw new Error('Corpus changed during scan. Run scan again.');
                 pbgcPiiFindings = merged;
+                piiScanFingerprint = fingerprintAtStart;
                 piiScanState = 'done';
                 piiLastScanAt = Date.now();
 
@@ -1170,7 +1180,8 @@
             } catch (e) {
                 console.error('[PII] scan failed:', e);
                 showToast('PII scan error: ' + (e && e.message ? e.message : e), 'alert-circle');
-                piiScanState = 'not_scanned';
+                piiScanState = 'scan_failed';
+                piiScanFingerprint = null;
             } finally {
                 piiScanLock = false;
                 renderPiiScanState();
@@ -1391,7 +1402,18 @@
         }
 
         function piiExportBlocked() {
-            return getPiiUnresolved().length > 0 && !piiExportOverride;
+            return !piiScanIsCurrent() || (getPiiUnresolved().length > 0 && !piiExportOverride);
+        }
+
+        function redactReviewedText(source, findings) {
+            let text = String(source == null ? '' : source);
+            const selected = (findings || []).filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
+                .slice().sort((a,b) => String(b.match || '').length - String(a.match || '').length || String(a.id || '').localeCompare(String(b.id || '')));
+            for (const f of selected) {
+                if (!f.match || !text.includes(f.match)) throw new Error('Redaction source is stale or absent');
+                text = text.split(f.match).join(f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') + ']');
+            }
+            return text;
         }
 
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
@@ -1525,19 +1547,18 @@
             piiResetApplyButton();
 
             let redactedCount = 0;
-            fileQueue.forEach(item => {
-                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && (f.action === 'redact' || f.action === 'erase'));
-                if (itemFindings.length > 0 && item.text) {
-                    let newText = item.text;
-                    itemFindings.forEach(f => {
-                        const token = f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + f.type + ']';
-                        newText = newText.split(f.match).join(token);
-                    });
-                    item.text = newText;
-                    redactedCount++;
-                    db.pages.update(item.id, { text: newText });
-                }
-            });
+            const originals = new Map();
+            for (const item of fileQueue) {
+                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
+                if (!itemFindings.length) continue;
+                let newText = String(item.text || '');
+                originals.set(item.id, newText);
+                newText = redactReviewedText(newText, itemFindings);
+                if (newText === originals.get(item.id)) throw new Error('Redaction did not change the source text.');
+                item.text = newText;
+                await db.pages.update(item.id, { text: newText });
+                redactedCount++;
+            }
 
             if (activeInspectorId) {
                 const activeItem = fileQueue.find(f => f.id === activeInspectorId);
@@ -1583,8 +1604,7 @@
                 overrideAcknowledgedAt: piiExportOverride ? new Date(piiExportOverride.acknowledgedAt).toISOString() : null,
                 findings: pbgcPiiFindings.map(f => ({
                     id: f.id,
-                    file: f.file,
-                    fileId: f.fileId,
+                    documentReference: 'document-' + (fileQueue.findIndex(d => d.id === f.fileId) + 1),
                     type: f.type,
                     severity: f.severity,
                     masked: f.masked,
@@ -1609,6 +1629,7 @@
         }
 
         function exportPiiComplianceReportJson() {
+            if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const stamp = getFormattedTimestamp();
             downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-compliance-report-${stamp}.json`);
@@ -1616,6 +1637,7 @@
         }
 
         function exportPiiComplianceReportCsv() {
+            if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const rows = [
                 ['id','file','fileId','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
@@ -1797,8 +1819,8 @@
         }
 
         function isSupportedFile(file) {
-            const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/tiff', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
-            return validTypes.includes(file.type) || /\.(png|jpe?g|webp|bmp|tiff|gif|pdf|txt|csv|md|xlsx|xls|xlsm|xlsb|doc|docx|dotm|docm)$/i.test(file.name);
+            const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/tiff', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+            return validTypes.includes(file.type) || /\.(png|jpe?g|webp|bmp|tiff|gif|pdf|txt|csv|md|xlsx|xls|xlsm|xlsb|docx|dotm|docm)$/i.test(file.name);
         }
 
         function handleFileSelection(e) {
@@ -1879,7 +1901,7 @@
                             showToast(`Failed to parse PDF: ${file.name}`, 'alert-circle');
                         }
                     } 
-                    else if (['docx', 'doc', 'dotm', 'docm'].includes(ext)) {
+                    else if (['docx', 'dotm', 'docm'].includes(ext)) {
                         try {
                             const arrayBuffer = await file.arrayBuffer();
                             let extractedText = '';
@@ -1887,8 +1909,9 @@
                                 const result = await window.mammoth.extractRawText({ arrayBuffer });
                                 extractedText = result.value || '';
                             } else {
-                                extractedText = '[Word document binary format - mammoth library loading]';
+                                throw new Error('DOCX parser is unavailable. The file was not processed.');
                             }
+                            if (!extractedText.trim()) throw new Error('The Open XML Word file contains no extractable text.');
 
                             const canvas = document.createElement('canvas');
                             canvas.width = 200; canvas.height = 200;
@@ -2317,19 +2340,19 @@ previewUrl
             try {
                 if (needsOcr) {
                     showLoadingSpinner('Initializing Tesseract OCR', 'Loading language model data...');
-                    const isFileProtocol = window.location.protocol === 'file:';
                     const tesseractOpts = {
+                        workerPath: URL.createObjectURL(new Blob([document.getElementById('tesseractWorkerCode').textContent], { type: 'text/javascript' })),
+                        workerBlobURL: false,
+                        corePath: './vendor/core/',
+                        langPath: './vendor/langs',
+                        gzip: true,
                         logger: m => {
                             if (m && m.status) {
                                 statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
                             }
                         }
                     };
-                    if (isFileProtocol) {
-                        // Under file:// protocol, avoid fetching external worker script over disk (CORS/origin null error). Use default blob worker or omit workerPath.
-                        delete tesseractOpts.workerPath;
-                        tesseractOpts.workerBlobURL = true;
-                    }
+                    // The worker source is embedded in this HTML. Never fall back to Tesseract's CDN default.
                     currentWorker = await Tesseract.createWorker(lang, 1, tesseractOpts);
                     hideLoadingSpinner();
                 }
@@ -2871,6 +2894,7 @@ previewUrl
         }
 
         function copyInspectorText() {
+            if (!piiExportGuard()) return;
             const textarea = document.getElementById('inspectorTextarea');
             textarea.select();
             navigator.clipboard.writeText(textarea.value);
@@ -2878,6 +2902,7 @@ previewUrl
         }
 
         function downloadSingleTxt() {
+            if (!piiExportGuard()) return;
             if (!activeInspectorId) return;
             const item = fileQueue.find(f => f.id === activeInspectorId);
             if (!item) return;
@@ -2896,6 +2921,7 @@ previewUrl
 
         // Export Functions with Consistent Timestamp Naming: batch-yyyy-mm-dd_hh-mm[pm|am]
         function exportAllAsZip() {
+            if (!piiExportGuard()) return;
             const completedItems = fileQueue.filter(f => f.status === 'completed');
             if (completedItems.length === 0) {
                 showToast('No completed results to export', 'alert-circle');
@@ -2965,6 +2991,7 @@ previewUrl
         }
 
         function exportAllAsSingleTxt() {
+            if (!piiExportGuard()) return;
             const completedItems = fileQueue.filter(f => f.status === 'completed');
             if (completedItems.length === 0) {
                 showToast('No completed results to export', 'alert-circle');

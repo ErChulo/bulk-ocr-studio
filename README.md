@@ -6,18 +6,19 @@
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 ![Client-Side](https://img.shields.io/badge/client--side-100%25-success.svg)
 ![Storage](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
-![Air-Gapped](https://img.shields.io/badge/air--gapped-100%25-success.svg)
-![PBGC PII](https://img.shields.io/badge/PBGC-PII%20Compliant-8b5cf6.svg)
+![Offline readiness](https://img.shields.io/badge/offline-readiness%20unverified-lightgrey.svg)
+
+> **Release status:** Recovery work is in progress. Offline readiness and PBGC compliance have not been independently verified. Do not use this application with real sensitive records until the release gates pass.
 ![Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)
 
-**Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — all with zero data leaving the device.
+**Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing. Network behavior and sensitive-data safeguards are not independently verified; do not use real sensitive records until the release gates pass.
 
 It ships in **two editions**:
 
 | Edition | Directory | Runtime |
 |---|---|---|
 | **Bulk OCR Studio** | `bulk-ocr-app/` | CDN-loaded libraries (needs network for first load) |
-| **Offline Bulk OCR Studio** | `o-bulk-ocr-studio/` | 100% vendored libraries — fully air-gapped, opens directly from disk |
+| **Offline Bulk OCR Studio** | `o-bulk-ocr-studio/` | Intended offline edition; external-resource independence and cold-start operation are not verified |
 
 ### 🌐 Live Demo
 The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](https://erchulo.github.io/bulk-ocr-studio/)** — open it in any modern browser to try the CDN edition instantly.

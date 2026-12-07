@@ -1,0 +1,1 @@
+{"name":"bulk-ocr-studio-regression","private":true,"scripts":{"test:unit":"node tests/pii-gate.test.cjs && node tests/pii-redaction.test.cjs && node tests/offline-assets.test.cjs","test:e2e":"playwright test"},"devDependencies":{"@playwright/test":"1.57.0"}}

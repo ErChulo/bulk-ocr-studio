@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root='o-bulk-ocr-studio'; const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+for(const f of ['tailwind.js','tesseract.min.js','pdf.min.js','mammoth.browser.min.js','xlsx.full.min.js','zip.min.js','lucide.js','worker.min.js','pdf.worker.min.js','langs/eng.traineddata.gz','langs/spa.traineddata.gz','core/tesseract-core.wasm.js','core/tesseract-core-simd.wasm.js','core/tesseract-core-lstm.wasm.js','core/tesseract-core-simd-lstm.wasm.js']) assert(fs.existsSync(path.join(root,'vendor',f)),`missing vendored asset ${f}`);
+assert.match(html,/workerPath:\s*URL\.createObjectURL/);
+assert(!/delete tesseractOpts\.workerPath/.test(html),'must not discard local worker path');
+assert.match(html,/workerBlobURL:\s*false/);
+assert.match(html,/corePath:\s*'\.\/vendor\/core\/'/);
+assert.match(html,/langPath:\s*'\.\/vendor\/langs'/);
+assert.match(html,/pdfjsLib\.GlobalWorkerOptions\.workerSrc\s*=\s*'\.\/vendor\/pdf\.worker\.min\.js'/);
+assert(!/\.doc(?:,|\|)/.test(html),'legacy DOC must not be advertised');
+console.log('PASS static offline asset and local-path checks (does not prove file:// runtime behavior)');
