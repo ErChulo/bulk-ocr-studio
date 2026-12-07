@@ -1975,7 +1975,7 @@
                             showToast(`Failed to parse Word file: ${file.name}`, 'alert-circle');
                         }
                     }
-                    else if (['xlsx', 'xls', 'xlsm', '].includes(ext)) {
+                    else if (['xlsx', 'xls', 'xlsm'].includes(ext)) {
                         try {
                             const arrayBuffer = await file.arrayBuffer();
                             const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
