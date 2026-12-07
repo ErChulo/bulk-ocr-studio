@@ -1,5 +1,6 @@
 const {test,expect}=require('@playwright/test');const path=require('node:path');const {pathToFileURL}=require('node:url');
 const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-ocr-studio/index.html')).href;
+test.afterEach(async({},info)=>{if(info.status!=='passed')process.stdout.write(`::error title=${info.title}::${info.errors.map(e=>e.message).join(' | ').replace(/[\r\n]/g,' ').slice(0,3000)}`+String.fromCharCode(10));});
 test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR supported image frames',async({page})=>{
  const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
  const base='tests/fixtures/';const names=['clean.txt','notes.md','table.csv','sample.docx','sample.docm','sample.dotm','sample.xls','sample.xlsx','sample.xlsm','two-page.pdf','scanned.pdf','image.png','image.jpg','image.webp','image.bmp','image.gif'];
