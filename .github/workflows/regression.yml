@@ -20,15 +20,20 @@ jobs:
       - name: Unit and static tests
         run: npm run test:unit
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          set -o pipefail
+          npx playwright install --with-deps chromium 2>&1 | tee playwright-install.log
       - name: Real-browser offline tests
         run: npm run test:e2e
       - name: Build offline archive
         if: success()
         run: python3 -m zipfile -c Bulk-OCR-Studio-Offline.zip o-bulk-ocr-studio
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always()
         with:
-          name: Bulk-OCR-Studio-Offline
-          path: Bulk-OCR-Studio-Offline.zip
-          if-no-files-found: error
+          name: regression-evidence
+          path: |
+            playwright-install.log
+            test-results/
+            Bulk-OCR-Studio-Offline.zip
+          if-no-files-found: ignore
