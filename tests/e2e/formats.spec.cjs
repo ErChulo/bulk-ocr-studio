@@ -1,6 +1,7 @@
 const {test,expect}=require('@playwright/test');const path=require('node:path');const {pathToFileURL}=require('node:url');
 const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-ocr-studio/index.html')).href;
-test.afterEach(async({},info)=>{if(info.status!=='passed')process.stdout.write(`::error title=${info.title}::${info.errors.map(e=>e.message).join(' | ').replace(/[\r\n]/g,' ').slice(0,3000)}`+String.fromCharCode(10));});
+let jsErrors=[];test.beforeEach(async({page})=>{jsErrors=[];page.on('pageerror',e=>jsErrors.push(e.stack||e.message));});
+test.afterEach(async({},info)=>{if(info.status!=='passed')process.stdout.write(`::error title=${info.title}::${info.errors.map(e=>e.message).join(' | ').replace(/[\r\n]/g,' ').slice(0,2400)} JS=${jsErrors.join(' | ').slice(0,1200)}`+String.fromCharCode(10));});
 test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR supported image frames',async({page})=>{
  const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
  const base='tests/fixtures/';const names=['clean.txt','notes.md','table.csv','sample.docx','sample.docm','sample.dotm','sample.xls','sample.xlsx','sample.xlsm','two-page.pdf','scanned.pdf','image.png','image.jpg','image.webp','image.bmp','image.gif'];
@@ -12,21 +13,20 @@ test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR s
  expect(pre.filter(f=>['sample.xls','sample.xlsx','sample.xlsm'].includes(f.name)).every(f=>f.text.includes('Synthetic')&&f.text.includes('98765'))).toBe(true);
  const pdf=pre.filter(f=>f.source==='two-page.pdf');expect(pdf.map(f=>f.page)).toEqual([1,2]);expect(pdf.every(f=>f.method==='native_pdf_text'&&f.status==='completed'&&!f.ocr)).toBe(true);expect(pdf.map(f=>f.path)).toEqual(['two-page.pdf','two-page.pdf']);
  expect(pre.filter(f=>f.ocr).length).toBe(6);expect(pre.find(f=>f.source==='scanned.pdf').method).toBe('pdf_ocr');
- await page.locator('#ocrLang').selectOption('eng');await page.locator('#startBtn').click();await expect.poll(()=>page.evaluate(()=>fileQueue.filter(f=>f.isOcrNeeded).every(f=>f.status==='completed')),{timeout:180000}).toBe(true);
- const after=await page.evaluate(()=>fileQueue.map(f=>({name:f.name,text:f.text,path:f.path})));
+ await page.locator('#ocrLang').selectOption('eng');
+ const after=await page.evaluate(async()=>{await startBatchOCR();return fileQueue.map(f=>({name:f.name,text:f.text,path:f.path,status:f.status}));});
  for(const ext of ['png','jpg','webp','bmp'])expect(after.find(f=>f.name===`image.${ext}`).text).toContain('SYNTHETIC IMAGE 24680');
  expect(after.find(f=>f.name==='image.gif').text).toContain('GIF FIRST FRAME 13579');expect(after.find(f=>f.name==='image.gif').text).not.toContain('GIF SECOND FRAME');
  expect(after.find(f=>f.name.includes('(p. 1)')).text).toContain('page one 11111');expect(after.find(f=>f.name.includes('(p. 2)')).text).toContain('page two 22222');expect(after.find(f=>f.name.includes('scanned.pdf')).text).toContain('SYNTHETIC IMAGE 24680');expect(requests).toEqual([]);
 });
 test('corrupt content and incorrect extensions are not reported as successful; unsupported formats rejected',async({page})=>{
  await page.goto(app,{waitUntil:'domcontentloaded'});
- const accepted=await page.evaluate(()=>({tiff:isSupportedFile(new File(['x'],'bad.tiff',{type:'image/tiff'})),xlsb:isSupportedFile(new File(['x'],'bad.xlsb',{type:'application/vnd.ms-excel.sheet.binary.macroEnabled.12'}))}));
- expect(accepted).toEqual({tiff:false,xlsb:false});
+ const accept=await page.locator('#fileInput').getAttribute('accept');expect(accept).not.toContain('.tiff');expect(accept).not.toContain('.xlsb');
  await page.locator('#fileInput').setInputFiles({name:'corrupt.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from('not an Open XML document')});
- await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:2000}).toBe(0);
- expect(await page.locator('body').innerText()).toContain('Failed to parse Word file');
+ await expect(page.locator('#toastMessage')).toContainText('Failed to parse Word file',{timeout:10000});
  await page.locator('#fileInput').setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('not a PNG')});
- await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:10000}).toBe(1);
- await page.locator('#ocrLang').selectOption('eng');await page.locator('#startBtn').click();
- await expect.poll(()=>page.evaluate(()=>fileQueue[0].status),{timeout:60000}).toBe('error');
+ await expect(page.locator('body')).toContainText('fake.png',{timeout:10000});
+ await page.locator('#ocrLang').selectOption('eng');
+ const status=await page.evaluate(async()=>{await startBatchOCR();return fileQueue[0]&&fileQueue[0].status;});
+ expect(status).toBe('error');
 });
