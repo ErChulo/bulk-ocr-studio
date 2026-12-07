@@ -8,6 +8,7 @@ test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR s
  await page.locator('#fileInput').setInputFiles(names.map(n=>path.resolve(base,n)));
  await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:30000}).toBe(17);
  const pre=await page.evaluate(()=>fileQueue.map(f=>({name:f.name,path:f.path,text:f.text,status:f.status,ocr:f.isOcrNeeded,method:f.extractionMethod,page:f.pageNumber,source:f.sourceFilename})));
+ process.stdout.write('::notice title=format extraction::'+JSON.stringify(pre)+String.fromCharCode(10));
  expect(pre.filter(f=>['sample.docx','sample.docm','sample.dotm'].includes(f.name)).every(f=>f.text.includes('Synthetic DOCX content 34567'))).toBe(true);
  expect(pre.find(f=>f.name==='clean.txt').text).toContain('SYNTHETIC TEXT 12345');expect(pre.find(f=>f.name==='notes.md').text).toContain('Benefit value 67890');expect(pre.find(f=>f.name==='table.csv').text).toContain('$123.45');
  expect(pre.filter(f=>['sample.xls','sample.xlsx','sample.xlsm'].includes(f.name)).every(f=>f.text.includes('Synthetic')&&f.text.includes('98765'))).toBe(true);
