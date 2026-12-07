@@ -13,8 +13,8 @@ test.beforeEach(async ({ page }) => {
 });
 test('file edition runs cold English and Spanish OCR; clean-page CER/WER/numeric gates pass', async ({ page }) => {
   const cases=[
-    {lang:'eng',ref:'BENEFIT REPORT\nDATE 06/15/2025\nAMOUNT $12,345.67\nIDENTIFIER 987654321',lines:['BENEFIT REPORT','DATE 06/15/2025','AMOUNT $12,345.67','IDENTIFIER 987654321']},
-    {lang:'spa',ref:'INFORME DE BENEFICIOS\nFECHA 06/15/2025\nMONTO $12,345.67\nIDENTIFICADOR 987654321',lines:['INFORME DE BENEFICIOS','FECHA 06/15/2025','MONTO $12,345.67','IDENTIFICADOR 987654321']}
+    {lang:'eng',ref:'BENEFIT REPORT\nDATE 06/15/2025\nAMOUNT $12,345.67\nIDENTIFIER 987654321\nACTUARIAL TABLE AGE 65 FACTOR 1.25',lines:['BENEFIT REPORT','DATE 06/15/2025','AMOUNT $12,345.67','IDENTIFIER 987654321','ACTUARIAL TABLE AGE 65 FACTOR 1.25']},
+    {lang:'spa',ref:'INFORME DE BENEFICIOS\nFECHA 06/15/2025\nMONTO $12,345.67\nIDENTIFICADOR 987654321\nTABLA ACTUARIAL EDAD 65 FACTOR 1.25',lines:['INFORME DE BENEFICIOS','FECHA 06/15/2025','MONTO $12,345.67','IDENTIFICADOR 987654321','TABLA ACTUARIAL EDAD 65 FACTOR 1.25']}
   ];
   const results=[];
   for (const c of cases) {
@@ -32,8 +32,14 @@ test('file edition runs cold English and Spanish OCR; clean-page CER/WER/numeric
     const m=metrics(c.ref,text);results.push({language:c.lang,reference:c.ref,hypothesis:text,...m,numericAccuracy:m.numericExact/m.numericTotal});
     await page.evaluate(async()=>{fileQueue=[];await db.pages.clear();});
   }
-  fs.mkdirSync('test-results',{recursive:true});fs.writeFileSync('test-results/ocr-benchmark.json',JSON.stringify({clean:results,degraded:[],criteria:{cerMax:0.02,werMax:0.05,numericAccuracyMin:0.98}},null,2));
-  process.stdout.write('::notice title=OCR benchmark::'+JSON.stringify(results)+String.fromCharCode(10));
+  const degradedRef='DEGRADED SYNTHETIC BENEFIT PAGE DATE 06/15/2025 AMOUNT $12,345.67';
+  await page.evaluate(async()=>{const c=document.createElement('canvas');c.width=1800;c.height=300;const x=c.getContext('2d');x.fillStyle='#eeeeee';x.fillRect(0,0,c.width,c.height);x.fillStyle='#8f8f8f';x.font='bold 52px Arial';x.fillText('DEGRADED SYNTHETIC BENEFIT PAGE',30,100);x.fillText('DATE 06/15/2025 AMOUNT $12,345.67',30,200);const b=await new Promise(r=>c.toBlob(r,'image/png'));await window.handleFileSelection({target:{files:[new File([b],'synthetic-degraded.png',{type:'image/png'})],value:''}});});
+  await expect(page.locator('#startBtn')).toBeEnabled({timeout:15000});await page.locator('#ocrLang').selectOption('eng');await page.locator('#startBtn').click();
+  await expect.poll(()=>page.evaluate(()=>fileQueue.length>0&&fileQueue.every(f=>f.status==='completed')),{timeout:180000}).toBe(true);
+  const degradedText=await page.evaluate(()=>fileQueue.map(f=>f.text).join(String.fromCharCode(10)));
+  const degraded=[{language:'eng',reference:degradedRef,hypothesis:degradedText,...metrics(degradedRef,degradedText)}];
+  fs.mkdirSync('test-results',{recursive:true});fs.writeFileSync('test-results/ocr-benchmark.json',JSON.stringify({clean:results,degraded,criteria:{cerMax:0.02,werMax:0.05,numericAccuracyMin:0.98}},null,2));
+  process.stdout.write('::notice title=OCR benchmark::'+JSON.stringify({clean:results,degraded})+String.fromCharCode(10));
   for(const r of results){expect(r.cer,`${r.language} CER ${r.cer}; output=${r.hypothesis}`).toBeLessThanOrEqual(.02);expect(r.wer,`${r.language} WER ${r.wer}; output=${r.hypothesis}`).toBeLessThanOrEqual(.05);expect(r.numericAccuracy,`${r.language} numeric accuracy`).toBeGreaterThanOrEqual(.98);}
   expect(blocked).toEqual([]);
 });
