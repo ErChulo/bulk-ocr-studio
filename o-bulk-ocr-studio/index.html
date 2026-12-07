@@ -2981,14 +2981,14 @@ previewUrl
                 const writer = new zip.ZipWriter(new zip.BlobWriter('application/zip'));
                 const entryOptions = password ? { password, encryptionStrength: 3 } : {};
 
-                for (const item of completedItems) {
-                    const baseName = item.name.replace(/\.[^/.]+$/, '');
-                    await writer.add(`${folderName}/${baseName}.txt`, new zip.TextReader(item.text || ''), entryOptions);
+                for (const [idx, item] of completedItems.entries()) {
+                    const safeName = `document-${String(idx + 1).padStart(4, '0')}.txt`;
+                    await writer.add(`${folderName}/${safeName}`, new zip.TextReader(item.text || ''), entryOptions);
                 }
 
                 let mergedContent = '';
                 completedItems.forEach((item, idx) => {
-                    mergedContent += `=== ITEM ${idx+1}: ${item.name} ===\n\n${item.text || ''}\n\n\n`;
+                    mergedContent += `=== DOCUMENT ${idx+1} ===\n\n${item.text || ''}\n\n\n`;
                 });
                 await writer.add(`${folderName}/_merged_all_documents.txt`, new zip.TextReader(mergedContent), entryOptions);
 
@@ -3045,7 +3045,12 @@ previewUrl
             if (!piiExportGuard()) return;
             const timestamp = getFormattedTimestamp();
             const data = fileQueue.map(f => ({
+                id: f.id,
                 name: f.name,
+                path: f.path || f.name,
+                sourceFilename: f.sourceFilename || f.name,
+                pageNumber: f.pageNumber || null,
+                extractionMethod: f.extractionMethod || null,
                 size: f.size,
                 type: f.type,
                 status: f.status,
@@ -3100,11 +3105,11 @@ previewUrl
             jsonc += `  // ====================================================================\n\n`;
             jsonc += `  "metadata": {\n`;
             jsonc += `    "app": "Offline Bulk OCR Studio",\n`;
-            jsonc += `    "version": "v1.8.0",\n`;
+            jsonc += `    "version": "v1.10.2-recovery",\n`;
             jsonc += `    "exportTimestamp": "${new Date().toISOString()}",\n`;
-            jsonc += `    "totalItems": ${fileQueue.length},\n`;
+            jsonc += `    "totalItems": ${completedItems.length},\n`;
             jsonc += `    "completedItems": ${completedItems.length},\n`;
-            jsonc += `    "pbgcCompliance": "IM 05-09 & IM 10-03 Privacy Program Compliant",\n`;
+            jsonc += `    "policyReferences": "IM 05-09, IM 10-03",\n`;
             jsonc += `    "piiRedactionApplied": ${piiRedactionsApplied},\n`;
             jsonc += `    "piiScanState": "${piiScanState}",\n`;
             jsonc += `    "piiFindings": ${pbgcPiiFindings.length}\n`;
@@ -3113,15 +3118,24 @@ previewUrl
 
             completedItems.forEach((item, idx) => {
                 const escapedText = JSON.stringify(item.text || '');
+                const escapedName = JSON.stringify(item.name || '');
+                const escapedType = JSON.stringify(item.type || '');
+                const escapedId = JSON.stringify(item.id || '');
+                const commentName = String(item.name || '').replace(/[\r\n]/g, ' ');
+                const commentType = String(item.type || '').replace(/[\r\n]/g, ' ');
                 const wordCount = item.text ? item.text.split(/\s+/).filter(Boolean).length : 0;
                 
                 jsonc += `    {\n`;
-                jsonc += `      // [Item ${idx + 1}] File: ${item.name} (${formatBytes(item.size)})\n`;
-                jsonc += `      // Type: ${item.type} | Status: ${item.status} | Word Count: ${wordCount} words\n`;
-                jsonc += `      "id": "${item.id}",\n`;
-                jsonc += `      "name": "${item.name}",\n`;
-                jsonc += `      "mimeType": "${item.type}",\n`;
-                jsonc += `      "sizeBytes": ${item.size},\n`;
+                jsonc += `      // [Item ${idx + 1}] File: ${commentName} (${formatBytes(item.size)})\n`;
+                jsonc += `      // Type: ${commentType} | Status: ${item.status} | Word Count: ${wordCount} words\n`;
+                jsonc += `      "id": ${escapedId},\n`;
+                jsonc += `      "name": ${escapedName},\n`;
+                jsonc += `      "path": ${JSON.stringify(item.path || item.name || '')},\n`;
+                jsonc += `      "sourceFilename": ${JSON.stringify(item.sourceFilename || item.name || '')},\n`;
+                jsonc += `      "pageNumber": ${JSON.stringify(item.pageNumber || null)},\n`;
+                jsonc += `      "extractionMethod": ${JSON.stringify(item.extractionMethod || null)},\n`;
+                jsonc += `      "mimeType": ${escapedType},\n`;
+                jsonc += `      "sizeBytes": ${Number(item.size) || 0},\n`;
                 jsonc += `      "wordCount": ${wordCount},\n`;
                 jsonc += `      "lowConfidenceWordsCount": ${item.lowConfidenceWords ? item.lowConfidenceWords.length : 0},\n`;
                 jsonc += `      "extractedText": ${escapedText}\n`;
