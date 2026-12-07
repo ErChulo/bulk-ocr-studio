@@ -28,11 +28,21 @@ jobs:
             echo 'PLAYWRIGHT_CHROMIUM_CHANNEL=chrome' >> "$GITHUB_ENV"
             echo 'Using runner-provided Chrome via Playwright channel=chrome.'
           }
-      - name: Real-browser offline tests
+      - name: Build and extract offline archive
+        run: |
+          python3 scripts/build_offline.py dist
+          python3 scripts/build_offline.py dist-repeat
+          cmp dist/Bulk-OCR-Studio-Offline.zip dist-repeat/Bulk-OCR-Studio-Offline.zip
+          cp dist/Bulk-OCR-Studio-Offline.zip .
+          python3 -m zipfile -e Bulk-OCR-Studio-Offline.zip distribution
+      - name: Install independent ZIP verifier
+        run: python3 -m pip install pyzipper==0.3.6
+      - name: Real-browser tests against extracted distribution
+        env:
+          BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
         run: npm run test:e2e
-      - name: Build offline archive
-        if: success()
-        run: python3 -m zipfile -c Bulk-OCR-Studio-Offline.zip o-bulk-ocr-studio
+      - name: Verify AES-256 with independent extractor
+        run: python3 tests/verify_aes_zip.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
