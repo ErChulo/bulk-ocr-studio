@@ -45,6 +45,9 @@ jobs:
         env:
           BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
         run: npm run test:e2e
+      - name: Write compact browser failure summary
+        if: always()
+        run: node scripts/summarize_playwright_failure.cjs
       - name: Verify AES-256 with independent extractor
         run: .venv/bin/python tests/verify_aes_zip.py
       - uses: actions/upload-artifact@v4
