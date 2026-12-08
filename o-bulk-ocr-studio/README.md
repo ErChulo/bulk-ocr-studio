@@ -1,11 +1,11 @@
 # Offline Bulk OCR Studio (`o-bulk-ocr-studio`)
 
-![Version](https://img.shields.io/badge/version-v1.10.2--offline-blue.svg)
+![Version](https://img.shields.io/badge/version-v1.11.0--rc.1-blue.svg)
 ![Offline test](https://img.shields.io/badge/offline-tested%20in%20CI-blue.svg)
 ![IndexedDB](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 
-**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles local runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. The tests do not prove every feature or managed-browser policy. This is a technical test build, not an approved office release. See `VENDOR_INVENTORY.md` for known provenance gaps.
+**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. This RC supports practical office testing; it is not formal PBGC approval. Managed-browser compatibility remains part of user acceptance testing. See `VENDOR_INVENTORY.md` and `third-party-licenses/` for dependency provenance and notices.
 
 ---
 

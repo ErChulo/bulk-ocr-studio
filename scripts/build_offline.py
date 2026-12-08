@@ -6,8 +6,9 @@ SOURCE = ROOT / 'o-bulk-ocr-studio'
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'dist')
 OUT.mkdir(parents=True, exist_ok=True)
 files = sorted(p for p in SOURCE.rglob('*') if p.is_file())
+version = (ROOT / 'VERSION').read_text().strip()
 entries = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
-manifest = json.dumps({'name':'Bulk OCR Studio Offline Test Build','version':'unreleased','files':entries}, ensure_ascii=False, indent=2) + '\n'
+manifest = json.dumps({'name':'Bulk OCR Studio Offline Distribution','version':version,'files':entries}, ensure_ascii=False, indent=2) + '\n'
 archive = OUT / 'Bulk-OCR-Studio-Offline.zip'
 with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for p in files:

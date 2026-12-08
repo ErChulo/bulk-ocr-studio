@@ -1,13 +1,13 @@
-# Offline use instructions
+# Offline RC setup
 
-This package is a technical test build. It is not an approved release. Use synthetic documents only until all release gates pass.
+This package is `v1.11.0-rc.1`, prepared for practical end-to-end office testing. It is not formal PBGC approval. Actual office compatibility and deployment remain subject to user acceptance testing.
 
-1. Download and extract `Bulk-OCR-Studio-Offline.zip` to a local folder.
-2. Open `o-bulk-ocr-studio/index.html` in Microsoft Edge or Google Chrome. Do not open the online edition.
-3. Use the application diagnostics if shown. The browser must allow local files, WebAssembly, and workers for OCR. Do not bypass enterprise browser controls.
-4. Select the OCR language, add a synthetic image, PDF, or text file, and select **Process**.
-5. Open the PBGC PII panel and run a scan. Review every finding. Redact or erase selected findings, apply the changes, and run a new scan before export.
-6. Export only when the application reports that the current corpus has a completed scan and no export blockers.
-7. If OCR or local resources are blocked, do not use the affected operation. Contact the browser or endpoint administrator. Do not install software or enable network access as a workaround.
+1. Extract `Bulk-OCR-Studio-Offline.zip` to a local folder.
+2. Open `o-bulk-ocr-studio/index.html` directly in the managed desktop browser. Do not open the CDN edition for offline use.
+3. No Node.js, Python, package installation, local server, or internet connection is required by the office user.
+4. OCR requires Web Workers and WebAssembly. Enterprise policy may disable these browser capabilities. Do not bypass managed-browser controls. Contact the browser or endpoint administrator if an operation is blocked.
+5. Test with synthetic documents unless authorized office UAT procedures specify otherwise. Select a language, add supported documents, process them, and review uncertain OCR text.
+6. Run a PII scan, review findings, and apply intended text redactions before export. An unapplied redaction blocks applicable exports. Text redaction does not erase the original source document.
+7. Use AES-256 ZIP export only when needed and protect the password separately from the archive.
 
-This test build has not verified every file type, encrypted ZIP behavior, or persistence recovery. Text redaction does not delete source images or files. Deleting browser storage is not guaranteed forensic erasure.
+Supported formats exercised by CI: PNG, JPG/JPEG, WEBP, BMP, GIF (first frame), PDF, DOCX, DOCM, DOTM, XLS, XLSX, XLSM, CSV, TXT, and Markdown. VBA macros are not executed. Binary DOC, XLSB, and TIFF are not supported. See `VENDOR_INVENTORY.md` and `third-party-licenses/` for local runtime inventory and notices.
