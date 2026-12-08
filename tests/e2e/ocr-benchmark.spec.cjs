@@ -9,7 +9,7 @@ async function ingest(page,records,lang){
  expect(outputs.every(o=>o.status==='completed')).toBe(true);return outputs;
 }
 test('fixed actual-engine OCR benchmark: five English, five Spanish, three degraded synthetic pages',async({page})=>{
- const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
+ const requests=[];page.on('request',r=>{if(/^(?:https?|wss?|ftp):/i.test(r.url()))requests.push(r.url());});page.on('websocket',w=>requests.push(w.url()));await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
  const refs=JSON.parse(fs.readFileSync('tests/ocr-benchmark/references.json','utf8'));const report={clean:{},degraded:[]};
  for(const lang of ['eng','spa']){
   const outputs=await ingest(page,refs[lang],lang);const per=outputs.map((o,i)=>{const ref=norm(refs[lang][i].text),hyp=norm(o.text);const cer=distance(ref,hyp)/Math.max(ref.length,1);const rw=ref.split(' '),hw=hyp.split(' '),wer=distance(rw,hw)/Math.max(rw.length,1);const nums=refs[lang][i].numbers;const exact=nums.filter(n=>hyp.includes(norm(n))).length;expect(Array.isArray(o.lowConfidenceWords)).toBe(true);return{cer,wer,numericExact:exact,numericTotal:nums.length};});

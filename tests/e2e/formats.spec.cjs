@@ -3,7 +3,7 @@ const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-
 let jsErrors=[];test.beforeEach(async({page})=>{jsErrors=[];page.on('pageerror',e=>jsErrors.push(e.stack||e.message));});
 test.afterEach(async({},info)=>{if(info.status!=='passed')process.stdout.write(`::error title=${info.title}::${info.errors.map(e=>e.message).join(' | ').replace(/[\r\n]/g,' ').slice(0,2400)} JS=${jsErrors.join(' | ').slice(0,1200)}`+String.fromCharCode(10));});
 test('advertised synthetic formats ingest, extract, preserve PDF pages and OCR supported image frames',async({page})=>{
- const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
+ const requests=[];page.on('request',r=>{if(/^(?:https?|wss?|ftp):/i.test(r.url()))requests.push(r.url());});page.on('websocket',w=>requests.push(w.url()));await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
  const base='tests/fixtures/';const names=['clean.txt','notes.md','table.csv','sample.docx','sample.docm','sample.dotm','sample.xls','sample.xlsx','sample.xlsm','two-page.pdf','scanned.pdf','image.png','image.jpg','image.webp','image.bmp','image.gif'];
  await page.locator('#fileInput').setInputFiles(names.map(n=>path.resolve(base,n)));
  await expect.poll(()=>page.evaluate(()=>fileQueue.length),{timeout:30000}).toBe(17);

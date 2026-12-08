@@ -1,7 +1,7 @@
 const {test,expect}=require('@playwright/test');const path=require('node:path');const fs=require('node:fs');const {pathToFileURL}=require('node:url');const {parse,printParseErrorCode}=require('jsonc-parser');
 const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-ocr-studio/index.html')).href;
 test('application JSON and JSONC exports preserve order, metadata, Unicode and escaping',async({page})=>{
- const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
+ const requests=[];page.on('request',r=>{if(/^(?:https?|wss?|ftp):/i.test(r.url()))requests.push(r.url());});page.on('websocket',w=>requests.push(w.url()));await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
  const docs=[
   {id:'d1',name:'duplicate "one".txt',path:'folder-a/duplicate "one".txt',type:'text/plain',text:'Café "quote" \\ newline\nsynthetic',status:'completed',size:28},
   {id:'d2',name:'duplicate "one".txt',path:'folder-b/duplicate "one".txt',type:'text/plain',text:'Second document Ω',status:'completed',size:17},

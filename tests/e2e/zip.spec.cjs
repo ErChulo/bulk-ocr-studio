@@ -2,7 +2,7 @@ const {test,expect}=require('@playwright/test');
 const path=require('node:path');const {pathToFileURL}=require('node:url');
 const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-ocr-studio/index.html')).href;
 test('application AES-256 ZIP preserves duplicate, Unicode and empty docs without exposing source filenames',async({page})=>{
- const requests=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));
+ const requests=[];page.on('request',r=>{if(/^(?:https?|wss?|ftp):/i.test(r.url()))requests.push(r.url());});page.on('websocket',w=>requests.push(w.url()));await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));
  await page.goto(app,{waitUntil:'domcontentloaded'});
  const docs=[
   {id:'zip-1',name:'participant-123-45-6789.docx',path:'a/participant-123-45-6789.docx',type:'text/plain',text:'Synthetic export content 24680',status:'completed',size:31},

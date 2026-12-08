@@ -1,7 +1,7 @@
 const {test,expect}=require('@playwright/test');const fs=require('node:fs');const path=require('node:path');const{pathToFileURL}=require('node:url');
 const app=pathToFileURL(path.resolve(process.env.BULK_OCR_OFFLINE_HTML||'o-bulk-ocr-studio/index.html')).href;
 test('IndexedDB save, reload recovery, duplicate identity, and storage failure are handled',async({page})=>{
- const urls=[];page.on('request',r=>{if(/^https?:/i.test(r.url()))urls.push(r.url());});await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
+ const urls=[];page.on('request',r=>{if(/^(?:https?|wss?|ftp):/i.test(r.url()))urls.push(r.url());});page.on('websocket',w=>urls.push(w.url()));await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));await page.goto(app,{waitUntil:'domcontentloaded'});
  const item={id:'persist-1',name:'same.txt',path:'folder/item.txt',type:'text/plain',text:'Synthetic persisted record 554433',status:'completed',size:34};
  await page.evaluate(async item=>{fileQueue=[item];await db.pages.put(item);},item);
  await page.reload({waitUntil:'domcontentloaded'});
