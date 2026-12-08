@@ -1,23 +1,30 @@
 # Bulk OCR & LLM Pipeline Studio
 
-![Version](https://img.shields.io/badge/version-v1.10.2-blue.svg)
+![Version](https://img.shields.io/badge/version-v1.11.0--rc.1-blue.svg)
 ![Release](https://img.shields.io/github/v/release/ErChulo/bulk-ocr-studio?color=%236366f1&label=release)
 ![Last Commit](https://img.shields.io/github/last-commit/ErChulo/bulk-ocr-studio)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 ![Client-Side](https://img.shields.io/badge/client--side-100%25-success.svg)
 ![Storage](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
-![Air-Gapped](https://img.shields.io/badge/air--gapped-100%25-success.svg)
-![PBGC PII](https://img.shields.io/badge/PBGC-PII%20Compliant-8b5cf6.svg)
+![Offline tests](https://img.shields.io/badge/offline-CI%20scope%20tested-blue.svg)
+
+> **Release status:** Release candidate `v1.11.0-rc.1` is prepared for practical end-to-end office testing. This is not formal PBGC approval. Office deployment remains subject to user acceptance testing and managed-browser policy.
 ![Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)
 
-**Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — all with zero data leaving the device.
+**Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing. See the offline release notes and known limitations before use.
 
 It ships in **two editions**:
 
 | Edition | Directory | Runtime |
 |---|---|---|
 | **Bulk OCR Studio** | `bulk-ocr-app/` | CDN-loaded libraries (needs network for first load) |
-| **Offline Bulk OCR Studio** | `o-bulk-ocr-studio/` | 100% vendored libraries — fully air-gapped, opens directly from disk |
+| **Offline Bulk OCR Studio** | `o-bulk-ocr-studio/` | Self-contained offline distribution; CI tests through `file://` with external requests blocked |
+
+### RC test scope
+
+The offline RC includes vendored OCR, PDF, Word, spreadsheet, and ZIP runtime files. CI verifies the deterministic archive, functional format fixtures, selected English/Spanish OCR benchmark pages, JSON/JSONC exports, IndexedDB recovery, and independent AES-256 ZIP extraction. Tests use synthetic documents. This does not establish universal OCR accuracy or universal browser compatibility.
+
+Known limits: OCR requires Web Workers and WebAssembly, which enterprise browser policies can disable. Review OCR results when accuracy is uncertain. Text redaction does not erase the original source document. Actual office compatibility requires user acceptance testing. See `o-bulk-ocr-studio/VENDOR_INVENTORY.md` for third-party versions and notices.
 
 ### 🌐 Live Demo
 The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](https://erchulo.github.io/bulk-ocr-studio/)** — open it in any modern browser to try the CDN edition instantly.
@@ -28,24 +35,24 @@ The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](ht
 
 ### 1. What It Does
 * **Multi-Format Ingestion**: Ingests individual files, entire local directories, or drag-and-drop batches spanning:
-  * **Images**: PNG, JPG, WEBP, BMP, TIFF, GIF (via Tesseract.js OCR, with vendored English + Spanish offline models)
+  * **Images**: PNG, JPG, WEBP, BMP, GIF (first frame only; TIFF is not supported)
   * **PDF Documents**: Multi-page PDFs (automatically split and rendered page-by-page into high-resolution canvases)
-  * **Word Documents**: `.docx`, `.doc`, `.dotm`, `.docm` (macro-enabled) via mammoth.js
-  * **Spreadsheets**: Excel (`.xlsx`, `.xls`) plus macro-enabled `.xlsm`/`.xlsb` via SheetJS
+  * **Word Documents**: `.docx`, `.docm`, and `.dotm` text extraction via Mammoth.js. VBA macros are not executed. Binary `.doc` is unsupported.
+  * **Spreadsheets**: Excel `.xls`, `.xlsx`, and `.xlsm` text/data extraction via SheetJS; VBA macros are not executed. `.xlsb` is unsupported.
   * **Tabular Data**: CSV files
   * **Text & Markdown**: `.txt` and `.md` files with zero overhead
 * **Per-Page Processing & Inspection**: Inspect, review, and manually edit extracted text page-by-page side-by-side with original document previews and VS Code-style file icons.
-* **PBGC PII Detector & Redaction Studio**: Scans the full corpus for SSNs, EINs, bank/pension/participant identifiers, credit cards, DOBs, emails, phones, plan IDs, and credentials — then enforces PBGC IM 05-09, IM 10-03, and IM 15-03 with per-finding review, persisted decisions, one-click corpus redaction, export gates, and downloadable compliance reports.
-* **AES-256 Protected ZIP Export**: PBGC-compliant password-protected (AES-256) batch export for secure offline transfer.
+* **PII review and redaction controls**: Scans document text for configured PII patterns, records per-finding review decisions, applies selected text redactions, blocks applicable exports until the scan/review gates pass, and provides JSON/CSV review reports. This describes application behavior; it does not claim formal PBGC approval or complete policy compliance.
+* **AES-256 Protected ZIP Export**: Password-protected batch ZIP export using WinZip AES-256; the tested exporter can be independently extracted with the correct password.
 * **PII Compliance Report Export**: Download JSON or CSV audit logs of findings, severities, statuses, decisions, and timestamps.
 * **LLM Schema & Prompt Packaging**: Embeds custom system prompts and target JSON Schemas directly into `.jsonc` exports so downstream LLMs know exactly how to validate and extract structured entities.
 * **Real-Time Token Estimation**: Calculates approximate token usage in real time to ensure your batches fit within LLM context limits.
 * **Acrobat-Style Low-Confidence Review Wizard**: Flags uncertain OCR words with a visual context-image crop and inline correction.
 
 ### 2. How It Works (Architecture)
-* **Zero Server Calls (100% Client-Side)**: All PDF rendering (PDF.js), OCR inferencing (Tesseract.js), document parsing (mammoth.js, SheetJS), and ZIP compression/encryption (zip.js with real WinZip AE-2 AES-256 support) run locally in your browser using WebAssembly and Web Workers. Your files never leave your computer.
-* **Native IndexedDB Persistence**: Results auto-save to IndexedDB through a lightweight native wrapper (no external dependency). Your work survives browser refreshes and accidental tab closures, and a saved batch can be restored on the next launch.
-* **`file://` Protocol Support**: The offline edition auto-detects local-disk execution and disables PDF workers / Tesseract blob workers so it runs with zero server from double-clicked `index.html` (verified on Chromium and Brave).
+* **Local browser processing**: PDF rendering (PDF.js), OCR (Tesseract.js), document parsing (Mammoth.js and SheetJS), and ZIP encryption (zip.js) run in the browser. CI blocks and records HTTP/HTTPS requests during defined offline workflows; this is not proof about every browser extension or untested path.
+* **IndexedDB persistence**: The application stores results locally. CI verifies selected writes and refresh recovery. Browser storage policies, quotas, and user-managed deletion can affect persistence.
+* **`file://` Protocol Support**: CI opens the extracted offline distribution directly through `file://` and tests defined workflows with external HTTP/HTTPS requests blocked. The application needs Web Workers and WebAssembly for OCR; managed-browser controls may prevent operation.
 
 ### 3. Why It Exists
 Traditional OCR tools output flat text or fragile formats without provenance, making them difficult to pipe into LLMs. Bulk OCR Studio solves this by turning raw document folders into **self-describing, schema-validated JSONC payloads** equipped with system prompts, word counts, metadata, and comments for seamless RAG and agentic workflows — and, for restricted environments, does it entirely offline with enforced PII handling.

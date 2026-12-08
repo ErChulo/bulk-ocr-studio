@@ -88,7 +88,7 @@
                 <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
                     Bulk OCR Studio 
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wider uppercase bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">100% Client-Side</span>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">v1.10.2</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">v1.11.0-rc.1</span>
                 </h1>
                 <p class="text-xs text-slate-400">Extract, parse, and package documents into clean JSONC payloads for downstream LLMs</p>
             </div>
@@ -145,7 +145,7 @@
                     </div>
 
                     <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" onchange="handleFileSelection(event)">
-                    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.txt,.csv,.xlsx,.xls,.xlsm,.xlsb,.doc,.docx,.dotm,.docm,.md" class="hidden" onchange="handleFileSelection(event)">
+                    <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,.pdf,.txt,.csv,.xlsx,.xls,.xlsm,.docx,.dotm,.docm,.md" class="hidden" onchange="handleFileSelection(event)">
 
                     <div id="dropZone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-2xl p-3 text-center transition-all bg-black/60 hover:bg-black cursor-pointer group/drop"
                          ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="document.getElementById('fileInput').click()">
@@ -826,16 +826,14 @@
                     } catch(e) { return []; }
                 },
                 async put(item) {
-                    try {
-                        const db = await openNativeDB();
-                        return new Promise((resolve, reject) => {
-                            const tx = db.transaction(STORE_NAME, 'readwrite');
-                            const store = tx.objectStore(STORE_NAME);
-                            const req = store.put(item);
-                            req.onsuccess = () => resolve(req.result);
-                            req.onerror = () => reject(req.error);
-                        });
-                    } catch(e) {}
+                    const nativeDb = await openNativeDB();
+                    return new Promise((resolve, reject) => {
+                        const tx = nativeDb.transaction(STORE_NAME, 'readwrite');
+                        const req = tx.objectStore(STORE_NAME).put(item);
+                        tx.oncomplete = () => resolve(req.result);
+                        tx.onerror = () => reject(tx.error || req.error);
+                        tx.onabort = () => reject(tx.error || new DOMException('IndexedDB write aborted', 'AbortError'));
+                    });
                 },
                 async update(id, changes) {
                     try {
@@ -937,7 +935,10 @@
                             id: p.id,
                             file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
                             name: p.name,
-                            path: p.name,
+                            path: p.path || p.name,
+                            sourceFilename: p.sourceFilename || p.name,
+                            pageNumber: p.pageNumber || null,
+                            extractionMethod: p.extractionMethod || null,
                             size: p.size,
                             type: p.type,
                             isOcrNeeded: p.status !== 'completed',
@@ -964,8 +965,24 @@
         
         // PBGC PII Detector & Redaction Engine (IM 05-09 Privacy Program / IM 10-03 Protecting PII / IM 15-03 Records Management)
         let pbgcPiiFindings = [];
-        let piiScanState = 'not_scanned'; // 'not_scanned' | 'scanning' | 'done'
+        let piiScanState = 'not_scanned'; // not_scanned | scanning | scan_failed | scan_stale | review_required | redaction_required | verified
+        let piiScanFingerprint = null;
         let piiLastScanAt = null;
+
+        // Bind a scan to the exact corpus and detector rules. A compact deterministic hash
+        // prevents stale scan results from authorizing exports after any corpus change.
+        function currentPiiFingerprint() {
+            const detectorConfig = 'pbgc-pii-detectors-v1';
+            const snapshot = (fileQueue || []).map(d => ({
+                id: String(d.id == null ? '' : d.id), name: String(d.name || d.fileName || ''),
+                path: String(d.relativePath || ''), type: String(d.type || ''),
+                text: String(d.text == null ? '' : d.text)
+            }));
+            return piiHash(JSON.stringify({ detectorConfig, documents: snapshot }));
+        }
+        function piiScanIsCurrent() {
+            return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint();
+        }
         let piiScanLock = false;
         let piiScanId = 0;
         let piiExportOverride = null; // { acknowledgedAt, unresolvedCount } — cleared on next scan
@@ -980,6 +997,11 @@
             }
             return (h >>> 0).toString(36);
         }
+
+        function currentPiiFingerprint() {
+            return piiHash(JSON.stringify({detectorConfig:'pbgc-pii-detectors-v1',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||d.fileName||''),path:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))}));
+        }
+        function piiScanIsCurrent() { return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint(); }
 
         function piiEsc(str) {
             return String(str == null ? '' : str)
@@ -1135,7 +1157,9 @@
                 // Minimum perceptible feedback floor (per UX guidance: spinner for operations > 300ms)
                 await new Promise(r => setTimeout(r, 450));
 
+                const fingerprintAtStart = currentPiiFingerprint();
                 const diag = computePiiDiag();
+                if (diag.failedDetectors && diag.failedDetectors.length) throw new Error('One or more PII detectors failed: ' + diag.failedDetectors.join(', '));
                 const scanId = ++piiScanId;
                 const fresh = computePiiCorpus(diag, scanId);
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
@@ -1157,7 +1181,9 @@
                     return f;
                 });
 
+                if (fingerprintAtStart !== currentPiiFingerprint()) throw new Error('The corpus changed during the scan. Run the scan again.');
                 pbgcPiiFindings = merged;
+                piiScanFingerprint = fingerprintAtStart;
                 piiScanState = 'done';
                 piiLastScanAt = Date.now();
 
@@ -1176,7 +1202,8 @@
             } catch (e) {
                 console.error('[PII] scan failed:', e);
                 showToast('PII scan error: ' + (e && e.message ? e.message : e), 'alert-circle');
-                piiScanState = 'not_scanned';
+                piiScanState = 'scan_failed';
+                piiScanFingerprint = null;
             } finally {
                 piiScanLock = false;
                 renderPiiScanState();
@@ -1397,13 +1424,30 @@
         }
 
         function piiExportBlocked() {
-            return getPiiUnresolved().length > 0 && !piiExportOverride;
+            // Acknowledgment is an exception for an already completed scan only.
+            if (!piiScanIsCurrent()) return true;
+            const redactionPending = pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved');
+            return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
+        }
+
+        function redactReviewedText(source, findings) {
+            let text = String(source == null ? '' : source);
+            const selected = (findings || []).filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
+                .slice().sort((a,b) => String(b.match || '').length - String(a.match || '').length || String(a.id || '').localeCompare(String(b.id || '')));
+            for (const f of selected) {
+                if (!f.match || !text.includes(f.match)) throw new Error('Redaction source is stale or absent');
+                text = text.split(f.match).join(f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') + ']');
+            }
+            return text;
         }
 
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
         function piiExportGuard() {
             if (piiExportBlocked()) {
-                showToast('Export blocked — ' + getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.', 'alert-circle');
+                const reason = !piiScanIsCurrent()
+                    ? 'Run a successful PII scan for the current corpus before export.'
+                    : getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.';
+                showToast('Export blocked — ' + reason, 'alert-circle');
                 return false;
             }
             return true;
@@ -1531,19 +1575,18 @@
             piiResetApplyButton();
 
             let redactedCount = 0;
-            fileQueue.forEach(item => {
-                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && (f.action === 'redact' || f.action === 'erase'));
-                if (itemFindings.length > 0 && item.text) {
-                    let newText = item.text;
-                    itemFindings.forEach(f => {
-                        const token = f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + f.type + ']';
-                        newText = newText.split(f.match).join(token);
-                    });
-                    item.text = newText;
-                    redactedCount++;
-                    db.pages.update(item.id, { text: newText });
-                }
-            });
+            const originals = new Map();
+            for (const item of fileQueue) {
+                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
+                if (!itemFindings.length) continue;
+                let newText = String(item.text || '');
+                originals.set(item.id, newText);
+                newText = redactReviewedText(newText, itemFindings);
+                if (newText === originals.get(item.id)) throw new Error('Redaction did not change the source text.');
+                item.text = newText;
+                await db.pages.update(item.id, { text: newText });
+                redactedCount++;
+            }
 
             if (activeInspectorId) {
                 const activeItem = fileQueue.find(f => f.id === activeInspectorId);
@@ -1589,8 +1632,7 @@
                 overrideAcknowledgedAt: piiExportOverride ? new Date(piiExportOverride.acknowledgedAt).toISOString() : null,
                 findings: pbgcPiiFindings.map(f => ({
                     id: f.id,
-                    file: f.file,
-                    fileId: f.fileId,
+                    documentReference: 'document-' + (fileQueue.findIndex(d => d.id === f.fileId) + 1),
                     type: f.type,
                     severity: f.severity,
                     masked: f.masked,
@@ -1615,6 +1657,7 @@
         }
 
         function exportPiiComplianceReportJson() {
+            if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const stamp = getFormattedTimestamp();
             downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-compliance-report-${stamp}.json`);
@@ -1622,6 +1665,7 @@
         }
 
         function exportPiiComplianceReportCsv() {
+            if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const rows = [
                 ['id','file','fileId','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
@@ -1803,14 +1847,16 @@
         }
 
         function isSupportedFile(file) {
-            const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/tiff', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
-            return validTypes.includes(file.type) || /\.(png|jpe?g|webp|bmp|tiff|gif|pdf|txt|csv|md|xlsx|xls|xlsm|xlsb|doc|docx|dotm|docm)$/i.test(file.name);
+            const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+            return validTypes.includes(file.type) || /\.(png|jpe?g|webp|bmp|gif|pdf|txt|csv|md|xlsx|xls|xlsm|docx|dotm|docm)$/i.test(file.name);
         }
 
         function handleFileSelection(e) {
             const rawFiles = Array.from(e.target.files);
             const validFiles = rawFiles.filter(isSupportedFile);
-            processIncomingFiles(validFiles);
+            const rejected = rawFiles.length - validFiles.length;
+            if (rejected) showToast(rejected + ' unsupported or invalid file(s) were not processed.', 'alert-circle');
+            if (validFiles.length) processIncomingFiles(validFiles);
             e.target.value = '';
         }
 
@@ -1834,6 +1880,10 @@
                             
                             for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
                                 const page = await pdfDoc.getPage(pageNum);
+                                const textContent = await page.getTextContent();
+                                const nativeItems = (textContent.items || []).filter(x => typeof x.str === 'string' && x.str.trim());
+                                const nativeText = nativeItems.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim();
+                                const hasUsableNativeText = nativeText.length >= 30 && /[A-Za-z0-9]{3}/.test(nativeText);
                                 const viewport = page.getViewport({ scale: 2.0 });
                                 const canvas = document.createElement('canvas');
                                 const context = canvas.getContext('2d');
@@ -1853,13 +1903,17 @@
                                         id,
                                         file: pageFile,
                                         name: `${file.name} (p. ${pageNum})`,
-                                        path: pageFile.name,
-                                        size: pageFile.size,
-                                        type: pageFile.type,
-                                        isOcrNeeded: true,
-                                        status: 'pending',
-                                        progress: 0,
-                                        text: '',
+                                        path: file.webkitRelativePath || file.name,
+                                        sourceFilename: file.name,
+                                        pageNumber: pageNum,
+                                        extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
+                                        sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
+                                        size: file.size,
+                                        type: file.type || 'application/pdf',
+                                        isOcrNeeded: !hasUsableNativeText,
+                                        status: hasUsableNativeText ? 'completed' : 'pending',
+                                        progress: hasUsableNativeText ? 1 : 0,
+                                        text: hasUsableNativeText ? nativeText : '',
                                         lowConfidenceWords: [],
                                         error: null,
                                         previewUrl
@@ -1871,8 +1925,13 @@
                                         name: itemData.name,
                                         size: itemData.size,
                                         type: itemData.type,
-                                        status: 'pending',
-                                        text: '',
+                                        path: itemData.path,
+                                        sourceFilename: itemData.sourceFilename,
+                                        pageNumber: itemData.pageNumber,
+                                        extractionMethod: itemData.extractionMethod,
+                                        sourceCoordinates: itemData.sourceCoordinates,
+                                        status: itemData.status,
+                                        text: itemData.text,
                                         lowConfidenceWords: [],
                                         blob: pageFile
                                     });
@@ -1885,7 +1944,7 @@
                             showToast(`Failed to parse PDF: ${file.name}`, 'alert-circle');
                         }
                     } 
-                    else if (['docx', 'doc', 'dotm', 'docm'].includes(ext)) {
+                    else if (['docx', 'dotm', 'docm'].includes(ext)) {
                         try {
                             const arrayBuffer = await file.arrayBuffer();
                             let extractedText = '';
@@ -1893,8 +1952,9 @@
                                 const result = await window.mammoth.extractRawText({ arrayBuffer });
                                 extractedText = result.value || '';
                             } else {
-                                extractedText = '[Word document binary format - mammoth library loading]';
+                                throw new Error('DOCX parser is unavailable. The file was not processed.');
                             }
+                            if (!extractedText.trim()) throw new Error('The Open XML Word file contains no extractable text.');
 
                             const canvas = document.createElement('canvas');
                             canvas.width = 200; canvas.height = 200;
@@ -1941,7 +2001,7 @@
                             showToast(`Failed to parse Word file: ${file.name}`, 'alert-circle');
                         }
                     }
-                    else if (['xlsx', 'xls', 'xlsm', 'xlsb'].includes(ext)) {
+                    else if (['xlsx', 'xls', 'xlsm'].includes(ext)) {
                         try {
                             const arrayBuffer = await file.arrayBuffer();
                             const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
@@ -2121,7 +2181,11 @@
                         id: p.id,
                         file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
                         name: p.name,
-                        path: p.name,
+                        path: p.path || p.name,
+                        sourceFilename: p.sourceFilename || p.name,
+                        pageNumber: p.pageNumber || null,
+                        extractionMethod: p.extractionMethod || null,
+                        sourceCoordinates: p.sourceCoordinates || null,
                         size: p.size,
                         type: p.type,
                         isOcrNeeded: p.status !== 'completed',
@@ -2877,6 +2941,7 @@ previewUrl
         }
 
         function copyInspectorText() {
+            if (!piiExportGuard()) return;
             const textarea = document.getElementById('inspectorTextarea');
             textarea.select();
             navigator.clipboard.writeText(textarea.value);
@@ -2884,6 +2949,7 @@ previewUrl
         }
 
         function downloadSingleTxt() {
+            if (!piiExportGuard()) return;
             if (!activeInspectorId) return;
             const item = fileQueue.find(f => f.id === activeInspectorId);
             if (!item) return;
@@ -2902,6 +2968,7 @@ previewUrl
 
         // Export Functions with Consistent Timestamp Naming: batch-yyyy-mm-dd_hh-mm[pm|am]
         function exportAllAsZip() {
+            if (!piiExportGuard()) return;
             const completedItems = fileQueue.filter(f => f.status === 'completed');
             if (completedItems.length === 0) {
                 showToast('No completed results to export', 'alert-circle');
@@ -2940,14 +3007,14 @@ previewUrl
                 const writer = new zip.ZipWriter(new zip.BlobWriter('application/zip'));
                 const entryOptions = password ? { password, encryptionStrength: 3 } : {};
 
-                for (const item of completedItems) {
-                    const baseName = item.name.replace(/\.[^/.]+$/, '');
-                    await writer.add(`${folderName}/${baseName}.txt`, new zip.TextReader(item.text || ''), entryOptions);
+                for (const [idx, item] of completedItems.entries()) {
+                    const safeName = `document-${String(idx + 1).padStart(4, '0')}.txt`;
+                    await writer.add(`${folderName}/${safeName}`, new zip.TextReader(item.text || ''), entryOptions);
                 }
 
                 let mergedContent = '';
                 completedItems.forEach((item, idx) => {
-                    mergedContent += `=== ITEM ${idx+1}: ${item.name} ===\n\n${item.text || ''}\n\n\n`;
+                    mergedContent += `=== DOCUMENT ${idx+1} ===\n\n${item.text || ''}\n\n\n`;
                 });
                 await writer.add(`${folderName}/_merged_all_documents.txt`, new zip.TextReader(mergedContent), entryOptions);
 
@@ -2971,6 +3038,7 @@ previewUrl
         }
 
         function exportAllAsSingleTxt() {
+            if (!piiExportGuard()) return;
             const completedItems = fileQueue.filter(f => f.status === 'completed');
             if (completedItems.length === 0) {
                 showToast('No completed results to export', 'alert-circle');
@@ -3003,7 +3071,12 @@ previewUrl
             if (!piiExportGuard()) return;
             const timestamp = getFormattedTimestamp();
             const data = fileQueue.map(f => ({
+                id: f.id,
                 name: f.name,
+                path: f.path || f.name,
+                sourceFilename: f.sourceFilename || f.name,
+                pageNumber: f.pageNumber || null,
+                extractionMethod: f.extractionMethod || null,
                 size: f.size,
                 type: f.type,
                 status: f.status,
@@ -3058,11 +3131,11 @@ previewUrl
             jsonc += `  // ====================================================================\n\n`;
             jsonc += `  "metadata": {\n`;
             jsonc += `    "app": "Bulk OCR Studio",\n`;
-            jsonc += `    "version": "v1.8.0",\n`;
+            jsonc += `    "version": "v1.11.0-rc.1",\n`;
             jsonc += `    "exportTimestamp": "${new Date().toISOString()}",\n`;
-            jsonc += `    "totalItems": ${fileQueue.length},\n`;
+            jsonc += `    "totalItems": ${completedItems.length},\n`;
             jsonc += `    "completedItems": ${completedItems.length},\n`;
-            jsonc += `    "pbgcCompliance": "IM 05-09 & IM 10-03 Privacy Program Compliant",\n`;
+            jsonc += `    "policyReferences": "IM 05-09, IM 10-03",\n`;
             jsonc += `    "piiRedactionApplied": ${piiRedactionsApplied},\n`;
             jsonc += `    "piiScanState": "${piiScanState}",\n`;
             jsonc += `    "piiFindings": ${pbgcPiiFindings.length}\n`;
@@ -3071,15 +3144,24 @@ previewUrl
 
             completedItems.forEach((item, idx) => {
                 const escapedText = JSON.stringify(item.text || '');
+                const escapedName = JSON.stringify(item.name || '');
+                const escapedType = JSON.stringify(item.type || '');
+                const escapedId = JSON.stringify(item.id || '');
+                const commentName = String(item.name || '').replace(/[\r\n]/g, ' ');
+                const commentType = String(item.type || '').replace(/[\r\n]/g, ' ');
                 const wordCount = item.text ? item.text.split(/\s+/).filter(Boolean).length : 0;
                 
                 jsonc += `    {\n`;
-                jsonc += `      // [Item ${idx + 1}] File: ${item.name} (${formatBytes(item.size)})\n`;
-                jsonc += `      // Type: ${item.type} | Status: ${item.status} | Word Count: ${wordCount} words\n`;
-                jsonc += `      "id": "${item.id}",\n`;
-                jsonc += `      "name": "${item.name}",\n`;
-                jsonc += `      "mimeType": "${item.type}",\n`;
-                jsonc += `      "sizeBytes": ${item.size},\n`;
+                jsonc += `      // [Item ${idx + 1}] File: ${commentName} (${formatBytes(item.size)})\n`;
+                jsonc += `      // Type: ${commentType} | Status: ${item.status} | Word Count: ${wordCount} words\n`;
+                jsonc += `      "id": ${escapedId},\n`;
+                jsonc += `      "name": ${escapedName},\n`;
+                jsonc += `      "path": ${JSON.stringify(item.path || item.name || '')},\n`;
+                jsonc += `      "sourceFilename": ${JSON.stringify(item.sourceFilename || item.name || '')},\n`;
+                jsonc += `      "pageNumber": ${JSON.stringify(item.pageNumber || null)},\n`;
+                jsonc += `      "extractionMethod": ${JSON.stringify(item.extractionMethod || null)},\n`;
+                jsonc += `      "mimeType": ${escapedType},\n`;
+                jsonc += `      "sizeBytes": ${Number(item.size) || 0},\n`;
                 jsonc += `      "wordCount": ${wordCount},\n`;
                 jsonc += `      "lowConfidenceWordsCount": ${item.lowConfidenceWords ? item.lowConfidenceWords.length : 0},\n`;
                 jsonc += `      "extractedText": ${escapedText}\n`;

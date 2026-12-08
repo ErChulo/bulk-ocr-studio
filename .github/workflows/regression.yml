@@ -1,0 +1,146 @@
+name: Release regression
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - name: Unit and static checks
+        run: |
+          npm run test:unit
+          node --check scripts/summarize_playwright_failure.cjs
+          node scripts/check_inline_syntax.cjs
+  distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build twice, compare, extract, and verify manifest
+        run: |
+          python3 scripts/build_offline.py dist
+          python3 scripts/build_offline.py dist-repeat
+          cmp dist/Bulk-OCR-Studio-Offline.zip dist-repeat/Bulk-OCR-Studio-Offline.zip
+          python3 -m zipfile -t dist/Bulk-OCR-Studio-Offline.zip
+          mkdir extracted
+          python3 -m zipfile -e dist/Bulk-OCR-Studio-Offline.zip extracted
+          test -f extracted/o-bulk-ocr-studio/index.html
+          python3 scripts/verify_offline_archive.py dist/Bulk-OCR-Studio-Offline.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-distribution
+          path: dist/Bulk-OCR-Studio-Offline.zip
+          if-no-files-found: error
+  browser-regression:
+    needs: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: {name: offline-distribution, path: artifacts}
+      - name: Install browser and synthetic format fixture tools
+        run: |
+          bash scripts/install_playwright_ci.sh
+          python3 -m venv .venv
+          .venv/bin/pip install Pillow==11.3.0 reportlab==4.4.4 python-docx==1.2.0 xlwt==1.3.0 openpyxl==3.1.5
+      - name: Prepare extracted distribution and fixtures
+        run: |
+          mkdir distribution
+          python3 -m zipfile -e artifacts/Bulk-OCR-Studio-Offline.zip distribution
+          .venv/bin/python tests/make_format_fixtures.py
+      - name: Run browser regression
+        env:
+          BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
+        run: npx playwright test tests/e2e/formats.spec.cjs tests/e2e/export.spec.cjs tests/e2e/offline.spec.cjs
+      - name: Summarize browser failures
+        if: always()
+        run: node scripts/summarize_playwright_failure.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-regression-evidence
+          path: |
+            test-results/
+            playwright-install.log
+          if-no-files-found: ignore
+  ocr-benchmark:
+    needs: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: {name: offline-distribution, path: artifacts}
+      - name: Install Playwright and create benchmark pages
+        run: |
+          bash scripts/install_playwright_ci.sh
+          python3 -m venv .venv
+          .venv/bin/pip install Pillow==11.3.0
+          .venv/bin/python tests/make_ocr_benchmark.py
+      - name: Extract distribution and run fixed benchmark
+        env:
+          BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
+        run: |
+          mkdir distribution
+          python3 -m zipfile -e artifacts/Bulk-OCR-Studio-Offline.zip distribution
+          npx playwright test tests/e2e/ocr-benchmark.spec.cjs
+      - name: Summarize benchmark failures
+        if: always()
+        run: node scripts/summarize_playwright_failure.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ocr-benchmark-evidence
+          path: |
+            test-results/
+            playwright-install.log
+          if-no-files-found: ignore
+  aes256-verification:
+    needs: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: {name: offline-distribution, path: artifacts}
+      - name: Install browser and independent AES verifier
+        run: |
+          bash scripts/install_playwright_ci.sh
+          python3 -m venv .venv
+          .venv/bin/pip install pyzipper==0.3.6
+          mkdir distribution
+          python3 -m zipfile -e artifacts/Bulk-OCR-Studio-Offline.zip distribution
+      - name: Create application ZIP export
+        env:
+          BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
+        run: npx playwright test tests/e2e/zip.spec.cjs
+      - name: Independently verify AES-256 export
+        run: .venv/bin/python tests/verify_aes_zip.py
+      - name: Summarize AES browser failures
+        if: always()
+        run: node scripts/summarize_playwright_failure.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aes256-evidence
+          path: |
+            test-results/
+            playwright-install.log
+          if-no-files-found: ignore
