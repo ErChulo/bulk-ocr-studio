@@ -26,3 +26,17 @@ if (!fs.existsSync(reportPath)) {
 const output = lines.join('\n') + '\n';
 if (summaryPath) fs.appendFileSync(summaryPath, output);
 process.stdout.write(output);
+if (fs.existsSync(reportPath)) {
+  const emit = (suite, parents = []) => {
+    const next = suite.title ? [...parents, suite.title] : parents;
+    for (const spec of suite.specs || []) for (const test of spec.tests || []) for (const result of test.results || []) {
+      if (result.status === 'passed' || result.status === 'skipped') continue;
+      const title = [...next, spec.title].filter(Boolean).join(' > ').replace(/[\\r\\n]/g, ' ');
+      const location = `${spec.file || suite.file || 'unknown'}:${spec.line || suite.line || 1}`;
+      const details = (result.errors || []).map(e => e.message || e.value || String(e)).join(' | ').replace(/[\\r\\n]/g, ' ').replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+      process.stdout.write(`::error file=${location.split(':')[0]},line=${location.split(':')[1]} title=${title}::${details.slice(0, 8000)}\\n`);
+    }
+    for (const child of suite.suites || []) emit(child, next);
+  };
+  for (const suite of JSON.parse(fs.readFileSync(reportPath, 'utf8')).suites || []) emit(suite);
+}
