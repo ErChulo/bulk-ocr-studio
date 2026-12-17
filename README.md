@@ -1,6 +1,6 @@
 # Bulk OCR & LLM Pipeline Studio
 
-![Version](https://img.shields.io/badge/version-v1.11.0--rc.1-blue.svg)
+![Version](https://img.shields.io/badge/version-v1.11.0--rc.2-blue.svg)
 ![Release](https://img.shields.io/github/v/release/ErChulo/bulk-ocr-studio?color=%236366f1&label=release)
 ![Last Commit](https://img.shields.io/github/last-commit/ErChulo/bulk-ocr-studio)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
@@ -8,7 +8,7 @@
 ![Storage](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![Offline tests](https://img.shields.io/badge/offline-CI%20scope%20tested-blue.svg)
 
-> **Release status:** Release candidate `v1.11.0-rc.1` is prepared for practical end-to-end office testing. This is not formal PBGC approval. Office deployment remains subject to user acceptance testing and managed-browser policy.
+> **Release status:** Version `v1.11.0-rc.2` is pending independent audit. See `RELEASE_GATE.md` for the current decision. This is not formal PBGC approval. Office deployment remains subject to user acceptance testing and managed-browser policy.
 ![Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)
 
 **Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing. See the offline release notes and known limitations before use.

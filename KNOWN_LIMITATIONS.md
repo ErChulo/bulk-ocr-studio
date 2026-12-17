@@ -1,13 +1,11 @@
-# Known limitations
+# Known limitations — v1.11.0-rc.2
 
-- This work is not a release candidate. The release predicate is false; see `RELEASE_GATE.md` and `AUDIT_REPORT.md`.
-- The app still loads runtime libraries from external CDNs. The offline edition is not self-contained and must not be used where network access is prohibited.
-- `file://` OCR initialization, cold-cache operation, worker/WASM path handling, SIMD fallback, and blocked-capability behavior are not verified.
-- PII scanning is now fingerprint-gated for the paths covered in code, but scan decisions/redaction execution are not yet modeled with the required independent review and verification attributes. The existing redaction implementation needs additional integrity and behavioral testing.
-- Storage persistence, imported corpus validity, and scan-state persistence are not verified. A reload cannot rely on the in-memory scan fingerprint.
-- Compliance reports may contain sensitive metadata. Do not export them before the required privacy review and complete controls.
-- `.doc` was removed from the picker. Users must convert binary legacy Word files to `.docx` before processing. The format matrix for other formats is not verified.
-- Browser privacy/security controls can block local workers, file access, WASM, IndexedDB, or download behavior. Do not circumvent enterprise policy. Use a managed browser configuration or omit the affected operation.
-- No JavaScript-only OCR fallback is claimed. OCR requires its runtime dependencies and browser capabilities.
-- Text redaction does not securely erase original source files or images. Browser storage deletion is not guaranteed forensic erasure. Standard ZIP encryption may not conceal archive filenames.
-- Performance, accessibility, OCR accuracy, spreadsheet/Word/PDF parser robustness, AES-256 interoperability, and full distribution integrity have not been measured.
+- Independent audit remains pending. See `RELEASE_GATE.md` for the gate results. No release decision or formal PBGC approval is claimed.
+- The CDN edition requires network access for runtime libraries. The offline edition bundles its runtime libraries and models. CI tests selected offline paths; it does not prove zero requests for every possible browser or action.
+- CI verifies cold-context file:// OCR with its bundled English and Spanish models in Chromium using a file-access launch flag. Normal managed-office browser behavior, blocked-capability behavior, and non-SIMD fallback are not fully verified. Do not bypass enterprise policy. Browser controls can block workers, WASM, local files, IndexedDB, or downloads. There is no JavaScript-only OCR fallback.
+- PII detection is pattern-based. It cannot guarantee detection of all PII, including ordinary names, addresses, novel formats, OCR errors or unconfigured identifiers. Review the extracted text, metadata and each finding. Independent reviewer/verification attributes are not implemented. The gate permits explicit review/retention and recorded acknowledgment under the existing design.
+- Redaction modifies extracted corpus fields, not original files, scanned images or embedded source blobs. Memory-only redaction warns that the stored copy was not updated. Closing the app can lose memory-only changes. After reload a new scan is mandatory. Representative persistence, atomic failure and recovery tests pass; imported/corrupt corpus validity and every storage or concurrency failure are not verified.
+- JSON and JSONC export the count of low-confidence words, not their text arrays. After redaction the affected word lists are cleared in memory and stored records where available. Review uncertain OCR text before relying on it.
+- Compliance reports may contain sensitive masked identifiers or metadata. Review all output before disclosure. Browser storage deletion is not guaranteed forensic erasure. ZIP encryption does not normally hide archive entry names; the app uses generic entry names.
+- Supported synthetic format fixtures pass: PNG, JPEG, WEBP, BMP, first-frame GIF, native/scanned PDF, DOCX, DOCM, DOTM, XLS, XLSX, XLSM, CSV, TXT and Markdown. Convert binary DOC to DOCX before processing. XLSB and TIFF are unsupported. Macros are not executed. General parser robustness and malformed real-world files remain unverified.
+- The fixed synthetic OCR benchmark and independent AES-256 ZIP checks pass. General OCR accuracy, interoperability with every ZIP tool, large workload performance, accessibility, and all browser/device combinations are not verified.

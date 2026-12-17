@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.11.0-rc.2 — PII defect remediation (pending independent audit)
+
+Code evidence: `c5dfe65c02b158b6a46d4267f51bc7c0aa787902`; [release regression run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50078625138), [PII sync run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50078641086).
+
+- D1: Union selected redaction intervals, give erase precedence, and stage changes before an atomic transaction. Show errors and preserve stale-source checks.
+- D2: Reject a scan if a detector fails.
+- D3: Export only the low-confidence word count; clear affected word lists from memory and stored records after redaction.
+- D4: Add dotted and spaced SSNs, contextual birth dates, and ISO DOBs.
+- D5: Scan and redact names, paths, and source filenames; bind these fields to the scan fingerprint.
+- D6: Use documentReference in PII report CSV.
+- D7: Describe and enforce the same gate for encrypted ZIP export, including confirmation.
+- R1: Keep every 5203180 detector pattern and flag; add new forms as alternatives. Freeze the baseline and test separator combinations.
+- R2: Allow memory-only redaction when storage is unavailable or a record is absent, with a warning. Update stale stored records from scanned memory. Roll back the whole batch on write errors. Require a new scan after reload.
+- Export self-check: scan diagnostic text and MIME-type metadata; derive clipboard content from the current scanned corpus and snapshot ZIP inputs before asynchronous generation.
+
+
 ## Unreleased — PII synchronization repair
 
 - Use one shared source for the PII engine and modal; embed both blocks in each edition at build time.
