@@ -2,7 +2,7 @@
 
 **Objective:** practical end-to-end office testing. No formal PBGC approval is claimed. The independent application audit is complete within its stated scope; this was not a full security review. No legal review was performed. The owner revised G14 for office testing only.
 
-**Code evidence commit:** `0e09db09ca0dc7223bcae1c5e54392e69fbbe499` (L1 notice/archive regression and inventory; application files unchanged from the independently audited baseline `8d7f72b`). The application, tests, scripts and dependencies are unchanged from `988368a`. Its [final regression](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120323099) and [synchronization](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120323030) passed. This new records-only commit must also pass CI before office testing.
+**Code evidence commit:** `0e09db09ca0dc7223bcae1c5e54392e69fbbe499` (L1 notice/archive regression and inventory; application files unchanged from the independently audited baseline `8d7f72b`). The application, tests, scripts and dependencies are unchanged from `988368a`. Its [final regression](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120323099) and [synchronization](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120323030) passed. The closure commit `01ddae9` also passed [regression CI](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50121910019) and [synchronization CI](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50121910092). The RC packaging documentation commit must pass CI before tagging.
 
 **Evidence:** [release regression run 50120008159](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159) and [PII synchronization run 50120008168](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008168).
 
@@ -52,4 +52,4 @@ No additional component search or notice change was performed in this records-on
 
 See `KNOWN_LIMITATIONS.md` (also included in the offline archive). The test scope is synthetic, with Chromium CI using a file-access flag. Work does not establish general PII detection completeness, actual managed-office compatibility, or formal approval.
 
-**Gate predicate: PASS (G01 ∧ G02 ∧ … ∧ G15).** All 15 gates pass their bounded office-testing criteria, including the revised G14 only. Final records-commit CI must pass before office testing. No merge, tag or release is authorized by this record.
+**Gate predicate: PASS (G01 ∧ G02 ∧ … ∧ G15).** All 15 gates pass their bounded office-testing criteria, including the revised G14 only. The repository owner authorized tagging v1.11.0-rc.2 and publishing a GitHub prerelease with the offline ZIP on 2026-12-17, after CI passes. No merge or stable release is authorized.

@@ -1,11 +1,16 @@
 # Offline Bulk OCR Studio (`o-bulk-ocr-studio`)
 
 ![Version](https://img.shields.io/badge/version-v1.11.0--rc.2-blue.svg)
+[![Release candidate](https://img.shields.io/badge/maturity-release%20candidate-brightgreen.svg)](https://github.com/ErChulo/bulk-ocr-studio/releases)
+[![Office testing gates](https://img.shields.io/badge/office%20testing%20gates-15%2F15%20PASS-brightgreen.svg)](https://github.com/ErChulo/bulk-ocr-studio/blob/fix/pii-sync/RELEASE_GATE.md)
+[![CI](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml/badge.svg?branch=fix%2Fpii-sync)](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml?query=branch%3Afix%2Fpii-sync)
 ![Offline test](https://img.shields.io/badge/offline-tested%20in%20CI-blue.svg)
 ![IndexedDB](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 
-**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. Version v1.11.0-rc.2 passes all 15 bounded office-testing gates, including the repository owner’s revised G14 criterion (2026-12-17) only. Final records-commit CI must pass before office testing. Known license and component-proof gaps remain listed in the inventory. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Managed-browser compatibility remains part of user acceptance testing. See `VENDOR_INVENTORY.md` and `third-party-licenses/` for dependency provenance and notices.
+**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. Release candidate v1.11.0-rc.2 passes all 15 bounded office-testing gates, including the repository owner’s revised G14 criterion (2026-12-17) only. The closure commit `01ddae9` passed all CI checks. Use the verified RC package for office acceptance testing, not production deployment. Known license and component-proof gaps remain listed in the inventory. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Managed-browser compatibility remains part of user acceptance testing. See `VENDOR_INVENTORY.md` and `third-party-licenses/` for dependency provenance and notices.
+
+**Office download:** See [GitHub releases](https://github.com/ErChulo/bulk-ocr-studio/releases) for the v1.11.0-rc.2 prerelease and offline ZIP. Extract it and open `index.html` in the offline folder. See `OFFICE_SETUP.md`.
 
 ---
 

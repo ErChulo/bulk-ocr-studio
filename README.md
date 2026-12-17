@@ -1,14 +1,19 @@
 # Bulk OCR & LLM Pipeline Studio
 
 ![Version](https://img.shields.io/badge/version-v1.11.0--rc.2-blue.svg)
-![Release](https://img.shields.io/github/v/release/ErChulo/bulk-ocr-studio?color=%236366f1&label=release)
-![Last Commit](https://img.shields.io/github/last-commit/ErChulo/bulk-ocr-studio)
+[![Release candidate](https://img.shields.io/badge/maturity-release%20candidate-brightgreen.svg)](https://github.com/ErChulo/bulk-ocr-studio/releases)
+[![Office testing gates](https://img.shields.io/badge/office%20testing%20gates-15%2F15%20PASS-brightgreen.svg)](https://github.com/ErChulo/bulk-ocr-studio/blob/fix/pii-sync/RELEASE_GATE.md)
+[![CI](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml/badge.svg?branch=fix%2Fpii-sync)](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml?query=branch%3Afix%2Fpii-sync)
+![Last Commit](https://img.shields.io/github/last-commit/ErChulo/bulk-ocr-studio/fix/pii-sync)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 ![Client-Side](https://img.shields.io/badge/client--side-100%25-success.svg)
 ![Storage](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![Offline tests](https://img.shields.io/badge/offline-CI%20scope%20tested-blue.svg)
 
-> **Office-testing status:** Version `v1.11.0-rc.2` passes all 15 bounded gates, including the repository owner’s revised G14 criterion (2026-12-17) only. Final records-commit CI must pass before office testing. Known license and component-proof gaps remain listed in `RELEASE_GATE.md` and `o-bulk-ocr-studio/VENDOR_INVENTORY.md`. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Office deployment remains subject to user acceptance testing and managed-browser policy.
+> **Release candidate — office acceptance testing:** Version `v1.11.0-rc.2` passes all 15 bounded gates, including the repository owner’s revised G14 criterion (2026-12-17) only. The closure commit `01ddae9` passed all CI checks. Use the verified RC package for office acceptance testing, not production deployment. Known license and component-proof gaps remain listed in `RELEASE_GATE.md` and `o-bulk-ocr-studio/VENDOR_INVENTORY.md`. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Office deployment remains subject to user acceptance testing and managed-browser policy.
+
+**Offline office package:** See [GitHub releases](https://github.com/ErChulo/bulk-ocr-studio/releases) for the v1.11.0-rc.2 prerelease and offline ZIP. Extract the ZIP, then open `o-bulk-ocr-studio/index.html` directly. See [office setup](o-bulk-ocr-studio/OFFICE_SETUP.md).
+
 ![Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)
 
 **Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing. See the offline release notes and known limitations before use.

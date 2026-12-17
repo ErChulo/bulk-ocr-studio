@@ -1,6 +1,6 @@
 # Offline testing setup
 
-This package is `v1.11.0-rc.2`. All 15 bounded office-testing gates pass, including the repository owner’s revised G14 criterion (2026-12-17) only. Final records-commit CI must pass before office testing. Known license and component-proof gaps are listed in `VENDOR_INVENTORY.md` and `KNOWN_LIMITATIONS.md`. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Actual office compatibility and deployment remain subject to user acceptance testing. CI uses Chromium with a file-access flag; do not add flags or bypass managed controls.
+This package is `v1.11.0-rc.2`. All 15 bounded office-testing gates pass, including the repository owner’s revised G14 criterion (2026-12-17) only. The closure commit `01ddae9` passed all CI checks. Use the verified RC package for office acceptance testing, not production deployment. Known license and component-proof gaps are listed in `VENDOR_INVENTORY.md` and `KNOWN_LIMITATIONS.md`. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Actual office compatibility and deployment remain subject to user acceptance testing. CI uses Chromium with a file-access flag; do not add flags or bypass managed controls.
 
 1. Extract `Bulk-OCR-Studio-Offline.zip` to a local folder.
 2. Open `o-bulk-ocr-studio/index.html` directly in the managed desktop browser. Do not open the CDN edition for offline use.
