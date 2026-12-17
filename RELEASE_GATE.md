@@ -1,8 +1,8 @@
 # Release gate — v1.11.0-rc.2
 
-**Objective:** practical end-to-end office testing. No formal PBGC approval is claimed. The independent application audit is complete within its stated scope; release audit pending because G14 is not closed.
+**Objective:** practical end-to-end office testing. No formal PBGC approval is claimed. The independent application audit is complete within its stated scope; this was not a full security review. No legal review was performed. The owner revised G14 for office testing only.
 
-**Code evidence commit:** `0e09db09ca0dc7223bcae1c5e54392e69fbbe499` (L1 notice/archive regression and inventory; application files unchanged from the independently audited baseline `8d7f72b`). The records commit changes documentation only. Its CI must also pass.
+**Code evidence commit:** `0e09db09ca0dc7223bcae1c5e54392e69fbbe499` (L1 notice/archive regression and inventory; application files unchanged from the independently audited baseline `8d7f72b`). The application, tests, scripts and dependencies are unchanged from `988368a`. Its [final regression](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120323099) and [synchronization](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120323030) passed. This new records-only commit must also pass CI before office testing.
 
 **Evidence:** [release regression run 50120008159](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159) and [PII synchronization run 50120008168](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008168).
 
@@ -21,11 +21,35 @@
 | G11 | PASS | [IndexedDB save, reload recovery, duplicate identity, and storage failure are handled; five R2 browser cases; D1–D7 transaction rollback](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539495470) verify representative writes, reload and failures. |
 | G12 | PASS | [Run browser regression](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539495470) covers defined ingestion, extraction/OCR, PII gating, export, persistence and error flows. Some calls use browser evaluation rather than manual clicks. Office UI/accessibility tests remain open. |
 | G13 | PASS | [Build twice, compare, extract, and verify manifest](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539359279) verifies the offline archive; [browser regression](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539495470) and [OCR benchmark](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539495418) use its extracted file:// entry point. |
-| G14 | FAIL | [Notice inclusion and integrity test](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539359279) verifies 176 source-backed notice sections in the archive. The complete upstream notice for bundled dingbat-to-unicode@1.0.1 was not found in the exact npm tarball or source tag. Other candidate notices (dlv and eastasianwidth) and full CDN/native component provenance remain unverified. See `o-bulk-ocr-studio/VENDOR_INVENTORY.md` and `third-party-licenses/NOTICE_INDEX.json`. This is not a legal compliance determination. |
+| G14 | PASS | Under the repository owner’s revised office-testing criterion only (2026-12-17): [notice inclusion and integrity test](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159/job/154539359279) verifies 176 source-backed notice sections. All known gaps from the bundle examination are listed below and in `o-bulk-ocr-studio/VENDOR_INVENTORY.md` and `third-party-licenses/NOTICE_INDEX.json`. No legal review; no claim of exhaustive component proof or legal compliance. |
 | G15 | PASS | Independent audit of `8d7f72bb45f9e979afcbcdf95139792e44f1379a` reported by the repository owner: no open critical/high defect in its scope. Application code is byte-for-byte unchanged from that commit. [Regression CI](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159) retains prior D1–D7, R1–R2 and X1 checks. Scope limit: not a full security review. |
+
+## G14 owner decision — 2026-12-17
+
+**Previous criterion (as recorded at `8113169`):**
+
+> Supported formats, office setup, dependencies, provenance, bundled third-party license texts, and known limitations are documented in the distribution.
+
+At `988368a`, the previous G14 was FAIL. The 176 source-backed notice sections passed the inclusion and integrity test, but complete upstream notice text for bundled dingbat-to-unicode@1.0.1 was not found in its exact npm tarball or source tag. Other candidate notices and full CDN/native component provenance remained unverified.
+
+**New criterion (repository owner decision, 2026-12-17):**
+
+> The package includes all notices that the exact upstream packages or source tags supply. Each known gap is listed.
+
+The repository owner approved this definition for office testing only. G14 passes against the new text, not the previous completeness standard. The existing notice evidence and test remain unchanged. No legal review was performed.
+
+**Known gaps (unchanged):**
+
+- `dingbat-to-unicode@1.0.1`: confirmed bundled; full upstream license text and copyright line not found in the exact npm tarball or source tag.
+- `dlv@1.1.3`: Tailwind source-lock candidate; full upstream notice not retrieved.
+- `eastasianwidth@0.2.0`: Tailwind source-lock candidate; full upstream notice not retrieved.
+- Tailwind CDN: exact bundle bytes matched, but full internal component provenance is not verified.
+- Native/WASM: pinned build sources and available notices are documented, but complete symbol-level component proof is not verified.
+
+No additional component search or notice change was performed in this records-only decision. The archive test verifies the indexed notices, not the completeness of upstream metadata or legal sufficiency.
 
 ## Known limits
 
 See `KNOWN_LIMITATIONS.md` (also included in the offline archive). The test scope is synthetic, with Chromium CI using a file-access flag. Work does not establish general PII detection completeness, actual managed-office compatibility, or formal approval.
 
-**Gate predicate: FAIL.** Fourteen gates pass their bounded checks; G14 remains open because complete source-backed notices and provenance are not established. Do not tag or release based on this record.
+**Gate predicate: PASS (G01 ∧ G02 ∧ … ∧ G15).** All 15 gates pass their bounded office-testing criteria, including the revised G14 only. Final records-commit CI must pass before office testing. No merge, tag or release is authorized by this record.
