@@ -5,7 +5,7 @@
 ![IndexedDB](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
 
-**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. Version v1.11.0-rc.2 is pending independent audit; it is not formal PBGC approval. Managed-browser compatibility remains part of user acceptance testing. See `VENDOR_INVENTORY.md` and `third-party-licenses/` for dependency provenance and notices.
+**Offline Bulk OCR Studio** (`o-bulk-ocr-studio`) bundles its runtime files. CI tests selected synthetic OCR, formats, exports, and reload recovery through `file://` with HTTP/HTTPS requests blocked. Version v1.11.0-rc.2 has completed the scoped independent application audit; release audit pending because G14 license coverage is incomplete; it is not formal PBGC approval. Managed-browser compatibility remains part of user acceptance testing. See `VENDOR_INVENTORY.md` and `third-party-licenses/` for dependency provenance and notices.
 
 ---
 

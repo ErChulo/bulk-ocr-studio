@@ -8,7 +8,7 @@
 ![Storage](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
 ![Offline tests](https://img.shields.io/badge/offline-CI%20scope%20tested-blue.svg)
 
-> **Release status:** Version `v1.11.0-rc.2` is pending independent audit. See `RELEASE_GATE.md` for the current decision. This is not formal PBGC approval. Office deployment remains subject to user acceptance testing and managed-browser policy.
+> **Release status:** Version `v1.11.0-rc.2` has completed the scoped independent application audit; release audit pending because G14 license coverage is incomplete. See `RELEASE_GATE.md` for the current decision. This is not formal PBGC approval. Office deployment remains subject to user acceptance testing and managed-browser policy.
 ![Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)
 
 **Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing. See the offline release notes and known limitations before use.

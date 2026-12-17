@@ -1,8 +1,8 @@
 # Changelog
 
-## v1.11.0-rc.2 — PII defect remediation (pending independent audit)
+## v1.11.0-rc.2 — PII defect remediation and license notices (release audit pending)
 
-Code evidence: `cc5102a42bba2b4d91cbb6c70e827a05b2a6c8da`; [release regression run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50083084415), [PII sync run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50083084398).
+Code evidence: `0e09db09ca0dc7223bcae1c5e54392e69fbbe499`; [release regression run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159), [PII sync run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008168).
 
 - D1: Union selected redaction intervals, give erase precedence, and stage changes before an atomic transaction. Show errors and preserve stale-source checks.
 - D2: Reject a scan if a detector fails.
@@ -13,6 +13,7 @@ Code evidence: `cc5102a42bba2b4d91cbb6c70e827a05b2a6c8da`; [release regression r
 - D7: Describe and enforce the same gate for encrypted ZIP export, including confirmation.
 - R1: Keep every 5203180 detector pattern and flag; add new forms as alternatives. Freeze the baseline and test separator combinations.
 - R2: Allow memory-only redaction when storage is unavailable or a record is absent, with a warning. Update stale stored records from scanned memory. Roll back the whole batch on write errors. Require a new scan after reload.
+- L1: Add source-backed third-party notices for Tesseract worker dependencies and native libraries, Mammoth, PDF.js, SheetJS, zip.js and Tailwind. Correct the Tailwind CDN version to 3.4.17. Verify the notice index and archive notice bytes, including missing/corrupt-notice negative tests. G14 remains FAIL: one confirmed bundled component lacks a full upstream notice; other provenance gaps remain. No application code changed.
 - X1: Display hostile document names and other untrusted values as literal text. Remove dynamic inline handlers, restrict preview URLs to local blobs, retain stored error text, and preserve the original data in exports. Add browser checks before and after reload. See repository file `X1_SINK_AUDIT.md`.
 - Export self-check: scan diagnostic text and MIME-type metadata; derive clipboard content from the current scanned corpus and snapshot ZIP inputs before asynchronous generation.
 
