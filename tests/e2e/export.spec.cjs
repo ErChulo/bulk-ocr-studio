@@ -97,6 +97,7 @@ for(const mode of ['no database','no record','stored differs','write fails','mem
 }
 
 test('X1 hostile document fields remain literal across views, export and reload',async({page})=>{
+ await page.setViewportSize({width:1600,height:1000});
  await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));
  await page.goto(app,{waitUntil:'domcontentloaded'});
  const name='<img src=x onerror=window.pwned=1>.txt';
@@ -116,10 +117,11 @@ test('X1 hostile document fields remain literal across views, export and reload'
  },record);
  const views=async()=>{
   await expect(page.locator('#fileQueueList h4')).toHaveText(name);
-  await page.locator('#fileQueueList h4').click();
+  await page.locator('#fileQueueList h4').click({timeout:10000});
   await expect(page.locator('#inspectorTitle')).toHaveText(name);
   await expect(page.locator('#inspectorTextarea')).toHaveValue(record.text);
-  await page.locator('#resultsContainer h4').last().click();
+  await page.evaluate(()=>closeInspector());
+  await page.locator('#resultsContainer h4').last().click({timeout:10000});
   await expect(page.locator('#inspectorTitle')).toHaveText(name);
   await expect(page.locator('#resultsContainer')).toContainText(record.text);
   await page.evaluate(()=>{document.getElementById('searchInput').value='&';renderResultsGrid();});
@@ -132,22 +134,24 @@ test('X1 hostile document fields remain literal across views, export and reload'
   await expect(page.locator('#pbgcPiiFindingsTableBody')).toContainText(name);
   await noInjection();
   const gateButton=page.locator('#piiGateFindings button').first();
-  if(await gateButton.isVisible())await gateButton.click();
-  const selects=page.locator('#pbgcPiiFindingsTableBody select');
-  for(let i=0;i<await selects.count();i++){
-   if(await selects.nth(i).inputValue()!=='retain'){
-    await selects.nth(i).selectOption('retain');
-    await expect.poll(()=>selects.nth(i).inputValue()).toBe('retain');
-   }
+  if(await gateButton.isVisible())await gateButton.click({timeout:10000});
+  const unresolved=page.locator('#pbgcPiiFindingsTableBody tr[data-pii-unresolved="true"]').first();
+  if(await unresolved.count()){
+   const rowId=await unresolved.getAttribute('id');
+   await unresolved.locator('select').selectOption('retain',{timeout:10000});
+   await expect.poll(()=>page.evaluate(id=>pbgcPiiFindings.find(f=>'pii-row-'+f.id===id)?.status,rowId)).toBe('resolved');
   }
   await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])if(f.status!=='resolved')await updateFindingAction(f.id,'retain');toggleModal('pbgcPiiModal',false);openJsoncPreviewModal();});
   const d=parse(await page.locator('#jsoncPreviewArea').inputValue()).documents[0];
   expect(d).toMatchObject({id:record.id,name,path:record.path,sourceFilename:record.sourceFilename,mimeType:record.type,extractedText:record.text,lowConfidenceWordsCount:1});
   await page.evaluate(()=>toggleModal('jsoncPreviewModal',false));
-  const pending=page.waitForEvent('download');await page.evaluate(()=>exportAsJson());
+  const pending=page.waitForEvent('download',{timeout:10000});await page.evaluate(()=>exportAsJson());
   const out=JSON.parse(fs.readFileSync(await (await pending).path(),'utf8'))[0];
   expect(out).toMatchObject({id:record.id,name,path:record.path,sourceFilename:record.sourceFilename,type:record.type,text:record.text,error:record.error,lowConfidenceWordsCount:1});
-  expect(await page.evaluate(async id=>db.pages.get(id),record.id)).toMatchObject(record);
+  const pendingJsonc=page.waitForEvent('download',{timeout:10000});await page.evaluate(()=>exportAsJsonc());
+  const jsoncErrors=[];const jsonc=parse(fs.readFileSync(await (await pendingJsonc).path(),'utf8'),jsoncErrors);
+  expect(jsoncErrors).toEqual([]);expect(jsonc.documents[0]).toEqual(d);
+  expect(await page.evaluate(async id=>(await db.pages.toArray()).find(d=>d.id===id),record.id)).toMatchObject(record);
   await page.evaluate(hostile=>showToast(hostile),hostile);
   await expect(page.locator('#toastMessage')).toHaveText(hostile);
   await noInjection();
