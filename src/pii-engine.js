@@ -345,19 +345,19 @@
             rows.forEach(f => {
                 const isBlocking = f.status !== 'resolved' && (f.severity === 'critical' || f.severity === 'high');
                 const sevClass = f.severity === 'critical' ? 'text-red-400 font-bold' : (f.severity === 'high' ? 'text-amber-400 font-semibold' : 'text-slate-400');
-                const sevBadge = '<span class="' + sevClass + '">' + f.severity.toUpperCase() + '</span>';
+                const sevBadge = '<span class="' + sevClass + '">' + piiEsc(f.severity.toUpperCase()) + '</span>';
                 const statusPill = f.status === 'resolved'
                     ? '<span class="inline-flex items-center gap-1 text-emerald-300"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Resolved</span>'
                     : '<span class="inline-flex items-center gap-1 text-sky-300"><span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>Pending</span>';
                 html += `
-                    <tr id="pii-row-${f.id}" data-pii-unresolved="${isBlocking ? 'true' : 'false'}" class="hover:bg-slate-900/50 transition-colors ${isBlocking ? 'border-l-2 border-amber-500/50' : ''}">
+                    <tr id="pii-row-${piiEsc(f.id)}" data-pii-unresolved="${isBlocking ? 'true' : 'false'}" class="hover:bg-slate-900/50 transition-colors ${isBlocking ? 'border-l-2 border-amber-500/50' : ''}">
                         <td class="p-3 text-slate-300 truncate max-w-[140px]" title="${piiEsc(f.file)}">${piiEsc(f.file)}</td>
                         <td class="p-3 text-indigo-300 font-semibold">${piiEsc(f.type)}<span class="block text-slate-400 text-[10px]">${piiEsc(f.field || 'text')}</span></td>
                         <td class="p-3">${sevBadge}</td>
                         <td class="p-3 text-amber-200">${piiEsc(f.masked)}</td>
                         <td class="p-3">${statusPill}</td>
                         <td class="p-3">
-                            <select onchange="updateFindingAction('${f.id}', this.value)" aria-label="Action for ${piiEsc(f.type)} finding" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200">
+                            <select data-pii-action aria-label="Action for ${piiEsc(f.type)} finding" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200">
                                 <option value="redact" ${f.action === 'redact' ? 'selected' : ''}>Redact</option>
                                 <option value="erase" ${f.action === 'erase' ? 'selected' : ''}>Erase</option>
                                 <option value="retain" ${f.action === 'retain' ? 'selected' : ''}>Retain (reviewed)</option>
@@ -372,6 +372,9 @@
                 html = '<tr><td colspan="7" class="p-8 text-center text-slate-500 italic font-sans">No findings match the current filter.</td></tr>';
             }
             tbody.innerHTML = html;
+            tbody.querySelectorAll('[data-pii-action]').forEach((select, index) => {
+                select.addEventListener('change', () => updateFindingAction(rows[index].id, select.value));
+            });
         }
 
         async function piiBulkResolve() {
@@ -576,7 +579,14 @@
                 gate.classList.remove('hidden');
                 piiSet('piiGateMessage', unresolved.length + ' critical/high finding(s) await review — plaintext export and redaction are blocked.');
                 if (gateFindings) {
-                    gateFindings.innerHTML = unresolved.map(f => `<button type="button" onclick="piiHighlightFindingRow('${f.id}')" class="px-2 py-1 rounded-md bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/35 text-amber-100 text-[10px] font-mono cursor-pointer">${piiEsc(f.type)} · ${piiEsc(f.masked)}</button>`).join('');
+                    gateFindings.replaceChildren(...unresolved.map(f => {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'px-2 py-1 rounded-md bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/35 text-amber-100 text-[10px] font-mono cursor-pointer';
+                        button.textContent = f.type + ' · ' + f.masked;
+                        button.addEventListener('click', () => piiHighlightFindingRow(f.id));
+                        return button;
+                    }));
                 }
                 const chk = document.getElementById('piiGateOverrideChk');
                 const btn = document.getElementById('piiGateOverrideBtn');
@@ -591,7 +601,7 @@
                 }
             } else {
                 gate.classList.add('hidden');
-                if (gateFindings) gateFindings.innerHTML = '';
+                if (gateFindings) gateFindings.replaceChildren();
             }
         }
 

@@ -106,7 +106,7 @@ test('X1 hostile document fields remain literal across views, export and reload'
   await expect(page.locator('img[src="x"], #x1-injected')).toHaveCount(0);
  };
  await page.locator('#fileInput').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from('synthetic text')});
- await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(1);
+ await expect.poll(()=>page.evaluate(async()=>({queue:fileQueue.length,stored:await db.pages.count()}))).toEqual({queue:1,stored:1});
  await noInjection();
  await expect(page.locator('#fileQueueList h4')).toHaveText(name);
  const record={id:"x1');window.pwned=1;//",name,path:'folder/'+hostile,sourceFilename:hostile+'.txt',type:'text/'+hostile,text:hostile+' SSN 123456789',status:'completed',size:42,lowConfidenceWords:[{text:hostile,confidence:15}],error:hostile};
@@ -122,7 +122,7 @@ test('X1 hostile document fields remain literal across views, export and reload'
   await page.locator('#resultsContainer h4').last().click();
   await expect(page.locator('#inspectorTitle')).toHaveText(name);
   await expect(page.locator('#resultsContainer')).toContainText(record.text);
-  await page.evaluate(()=>{document.getElementById('searchInput').value='img';renderResultsGrid();});
+  await page.evaluate(()=>{document.getElementById('searchInput').value='&';renderResultsGrid();});
   await expect(page.locator('#resultsContainer')).toContainText(record.text);
   await page.evaluate(()=>{document.getElementById('searchInput').value='';renderResultsGrid();openLowConfWizardForActiveItem();});
   await expect(page.locator('#lowConfItemName')).toHaveText(name);
@@ -131,7 +131,16 @@ test('X1 hostile document fields remain literal across views, export and reload'
   await page.evaluate(async hostile=>{closeLowConfWizard();showToast(hostile);await runPbgcPiiScan();openPbgcPiiModal();},hostile);
   await expect(page.locator('#pbgcPiiFindingsTableBody')).toContainText(name);
   await noInjection();
-  await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,'retain');toggleModal('pbgcPiiModal',false);openJsoncPreviewModal();});
+  const gateButton=page.locator('#piiGateFindings button').first();
+  if(await gateButton.isVisible())await gateButton.click();
+  const selects=page.locator('#pbgcPiiFindingsTableBody select');
+  for(let i=0;i<await selects.count();i++){
+   if(await selects.nth(i).inputValue()!=='retain'){
+    await selects.nth(i).selectOption('retain');
+    await expect.poll(()=>selects.nth(i).inputValue()).toBe('retain');
+   }
+  }
+  await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])if(f.status!=='resolved')await updateFindingAction(f.id,'retain');toggleModal('pbgcPiiModal',false);openJsoncPreviewModal();});
   const d=parse(await page.locator('#jsoncPreviewArea').inputValue()).documents[0];
   expect(d).toMatchObject({id:record.id,name,path:record.path,sourceFilename:record.sourceFilename,mimeType:record.type,extractedText:record.text,lowConfidenceWordsCount:1});
   await page.evaluate(()=>toggleModal('jsoncPreviewModal',false));
@@ -146,5 +155,6 @@ test('X1 hostile document fields remain literal across views, export and reload'
  await views();
  await page.reload({waitUntil:'domcontentloaded'});
  await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(1);
+ await page.evaluate(()=>loadBatchFromDB());
  await views();
 });
