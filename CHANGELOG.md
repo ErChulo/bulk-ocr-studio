@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — PII synchronization repair
+
+- Use one shared source for the PII engine and modal; embed both blocks in each edition at build time.
+- Remove duplicate fingerprint functions from the CDN edition. Preserve the existing scan, detector, review and redaction logic.
+- Explain whether export requires a current scan, applied redactions or review.
+- Reject drift from the shared source in unit tests and before building the offline archive. Keep the strict edition-to-edition CI check.
+- The repair requires a new independent audit; no release tag is created by this change.
+
 ## v1.11.0-rc.1 — Offline RC recovery
 
 - Added independent CI jobs for deterministic distribution verification, functional browser regression, actual-engine English/Spanish OCR benchmark, and independent AES-256 ZIP extraction.

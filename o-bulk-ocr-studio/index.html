@@ -597,7 +597,6 @@
         </div>
     </div>
 
-    
     <!-- Password Protected ZIP Export Modal (PBGC Compliance) -->
     <div id="zipPasswordModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center hidden">
         <div class="bg-zinc-950 border border-slate-800 rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-5 ring-1 ring-white/15 flex flex-col">
@@ -1422,7 +1421,12 @@
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
         function piiExportGuard() {
             if (piiExportBlocked()) {
-                showToast('Export blocked — ' + getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.', 'alert-circle');
+                const reason = !piiScanIsCurrent()
+                    ? 'Run a successful PII scan for the current corpus before export.'
+                    : pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved')
+                        ? 'Apply the selected redactions, then run the scan again.'
+                        : getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.';
+                showToast('Export blocked — ' + reason, 'alert-circle');
                 return false;
             }
             return true;

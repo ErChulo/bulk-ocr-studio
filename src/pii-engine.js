@@ -1,0 +1,701 @@
+        // PBGC PII Detector & Redaction Engine (IM 05-09 Privacy Program / IM 10-03 Protecting PII / IM 15-03 Records Management)
+        let pbgcPiiFindings = [];
+        let piiScanState = 'not_scanned'; // not_scanned | scanning | scan_failed | done
+        let piiScanFingerprint = null;
+        let piiLastScanAt = null;
+        let piiScanLock = false;
+        let piiScanId = 0;
+        let piiExportOverride = null; // { acknowledgedAt, unresolvedCount } — cleared on next scan
+        let piiRedactionsApplied = false;
+        let piiConfirmingApply = null; // { at: Date.now(), redact, erase, docs } — awaiting second click
+        let piiConfirmTimer = null;
+
+        function piiHash(input) {
+            let h = 5381;
+            for (let i = 0; i < input.length; i++) {
+                h = ((h << 5) + h) ^ input.charCodeAt(i);
+            }
+            return (h >>> 0).toString(36);
+        }
+
+        function currentPiiFingerprint() {
+            return piiHash(JSON.stringify({detectorConfig:'pbgc-pii-detectors-v1',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||d.fileName||''),path:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))}));
+        }
+        function piiScanIsCurrent() { return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint(); }
+
+        function piiEsc(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function piiSet(id, value) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = value;
+        }
+
+        function buildPersistedPiiReviewMap() {
+            const map = {};
+            pbgcPiiFindings.forEach(f => {
+                if (f.status === 'resolved') {
+                    map[f.id] = {
+                        action: f.action,
+                        status: f.status,
+                        resolvedAt: f.resolvedAt || Date.now()
+                    };
+                }
+            });
+            return map;
+        }
+
+        async function loadPersistedPiiReviewMap() {
+            try {
+                return (await db.meta.get('piiReviewMap')) || {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        async function persistPiiReviewMap() {
+            try {
+                await db.meta.put('piiReviewMap', buildPersistedPiiReviewMap());
+            } catch (e) {
+                console.error('Failed to persist PII review map:', e);
+            }
+        }
+
+        async function clearPersistedPiiReviewMap() {
+            try {
+                await db.meta.put('piiReviewMap', {});
+            } catch (e) {
+                console.error('Failed to clear PII review map:', e);
+            }
+        }
+
+        function openPbgcPiiModal() {
+            console.log('[PII] modal opened. queue docs =', fileQueue.length, 'docs with text =', fileQueue.filter(i => i.text).length);
+            try {
+                toggleModal('pbgcPiiModal', true);
+                const diag = computePiiDiag();
+                updatePiiDiagnostics(diag);
+                renderPiiScanState();
+                renderPiiStats();
+                renderPiiFindingsTable(diag);
+                updatePiiEnforcementUI();
+                const runBtn = document.getElementById('piiRunScanBtn');
+                const target = (runBtn && !runBtn.disabled) ? runBtn : document.querySelector('#pbgcPiiModal .modal-close, #pbgcPiiModal button[onclick*="toggleModal"]');
+                if (target) target.focus();
+            } catch (e) {
+                console.error('[PII] modal open failed:', e);
+                if (typeof showToast === 'function') showToast('PII detector error: ' + (e && e.message ? e.message : e), 'alert-circle');
+            }
+        }
+
+        // Use string patterns compiled safely at runtime to prevent any escape sequence corruption
+        const pbgcPatterns = [
+            { type: "SSN", pattern: "(?<!\\d)(?!000|666|9\\d{2})\\d{3}[- ]?\\d{2}[- ]?\\d{4}(?!\\d)", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
+            { type: "EIN_OR_ROUTING", pattern: "(?<!\\d)(?:\\d{2}-\\d{7}|\\d{9})(?!\\d)", flags: "g", severity: "high", confidence: 0.7, policy: "Financial or organizational identifier" },
+            { type: "BANK_ACCOUNT", pattern: "\\b(?:account|acct|bank account)[:\\s#-]*\\d{6,17}(?!\\d)", flags: "gi", severity: "critical", confidence: 0.88, policy: "Bank or payment data requiring strong safeguards" },
+            { type: "PENSION_ACCOUNT", pattern: "\\b(?:participant|claim|annuity|benefit|pension)[:\\s#-]*\\d{3,12}(?!\\d)", flags: "gi", severity: "high", confidence: 0.72, policy: "Participant/benefit identifier (pension PII under IM 05-09)" },
+            { type: "PLAN_ID", pattern: "\\bplan[:\\s#-]*(?:no|number|#)?[:\\s#-]*\\d{3}-?\\d{6,7}\\b", flags: "gi", severity: "medium", confidence: 0.7, policy: "Plan identifier linked to covered pension data" },
+            { type: "EMAIL", pattern: "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", flags: "g", severity: "medium", confidence: 0.9, policy: "Linkable identifier under PBGC privacy policy" },
+            { type: "PHONE", pattern: "(?<!\\d)(?:\\+?1[-.\\s]*)?\\(?[2-9]\\d{2}\\)?[-.\\s]*\\d{3}[-.\\s]*\\d{4}(?!\\d)", flags: "g", severity: "medium", confidence: 0.85, policy: "Linkable contact identifier" },
+            { type: "CREDIT_CARD", pattern: "(?<!\\d)(?:4[0-9]{12}(?:[0-9]{3})?|4[0-9]{3}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|5[1-5][0-9]{14}|5[1-5][0-9]{2}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|3[47][0-9]{13})(?!\\d)", flags: "g", severity: "critical", confidence: 0.9, policy: "Financial account data" },
+            { type: "DOB", pattern: "\\b(?:DOB|date of birth|birth date)[:\\s-]*(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}(?!\\d)", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
+            { type: "AWS_KEY", pattern: "\\bAKIA[0-9A-Z]{16}\\b", flags: "g", severity: "critical", confidence: 0.98, policy: "Credential or technical secret" }
+        ];
+
+        function computePiiDiag() {
+            const diag = { docs: fileQueue.length, docsWithText: 0, chars: 0, failedDetectors: [] };
+            fileQueue.forEach(item => {
+                if (!item.text) return;
+                diag.docsWithText++;
+                diag.chars += item.text.length;
+            });
+            return diag;
+        }
+
+        // Pure corpus scan — returns fresh findings with decision-stable IDs. Does not mutate global state.
+        // Note: `diag` is already fully computed by computePiiDiag(); do NOT re-tally it here.
+        function computePiiCorpus(diag, scanId) {
+            const findings = [];
+            fileQueue.forEach(item => {
+                if (!item.text) return;
+                pbgcPatterns.forEach(det => {
+                    try {
+                        const rx = new RegExp(det.pattern, det.flags);
+                        let match;
+                        const seenVals = new Set();
+                        while ((match = rx.exec(item.text)) !== null) {
+                            const val = match[0];
+                            if (!val || seenVals.has(val)) continue;
+                            seenVals.add(val);
+                            const masked = val.length <= 4 ? "****" : "*".repeat(val.length - 4) + val.slice(-4);
+                            findings.push({
+                                id: 'pii_' + piiHash(item.id + '|' + det.type + '|' + val + '|' + match.index),
+                                scanId: scanId,
+                                fileId: item.id,
+                                file: item.name,
+                                type: det.type,
+                                match: val,
+                                masked,
+                                severity: det.severity,
+                                confidence: det.confidence,
+                                policy: det.policy,
+                                action: (det.severity === 'critical' || det.severity === 'high') ? 'redact' : 'retain',
+                                status: 'pending',
+                                resolvedAt: null,
+                                scannedAt: Date.now()
+                            });
+                        }
+                    } catch (e) {
+                        console.error('PII Detector error for ' + det.type + ':', e);
+                        if (!diag.failedDetectors.includes(det.type)) diag.failedDetectors.push(det.type);
+                    }
+                });
+            });
+            return findings;
+        }
+
+        function scanPbgcCorpus() {
+            const diag = computePiiDiag();
+            return { findings: computePiiCorpus(diag, piiScanId), diag };
+        }
+
+        async function runPbgcPiiScan() {
+            if (piiScanLock) return;
+            if (fileQueue.length === 0) {
+                showToast('Add documents to the queue before scanning', 'alert-circle');
+                return;
+            }
+            piiScanLock = true;
+            piiScanState = 'scanning';
+            piiExportOverride = null;
+            renderPiiScanState();
+
+            try {
+                // Minimum perceptible feedback floor (per UX guidance: spinner for operations > 300ms)
+                await new Promise(r => setTimeout(r, 450));
+
+                const fingerprintAtStart = currentPiiFingerprint();
+                const diag = computePiiDiag();
+                if (diag.failedDetectors && diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
+                const scanId = ++piiScanId;
+                const fresh = computePiiCorpus(diag, scanId);
+                const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
+                const persistedById = await loadPersistedPiiReviewMap();
+
+                // Preserve explicit review decisions across re-scans and page reloads (deterministic IDs make this safe)
+                const merged = fresh.map(f => {
+                    const prior = priorById.get(f.id);
+                    const persisted = persistedById[f.id];
+                    const carry = (prior && prior.resolvedAt) ? prior : (persisted && persisted.resolvedAt ? persisted : null);
+                    if (carry) {
+                        return Object.assign({}, f, {
+                            action: carry.action,
+                            status: carry.status,
+                            resolvedAt: carry.resolvedAt,
+                            carriedOver: true
+                        });
+                    }
+                    return f;
+                });
+
+                if (fingerprintAtStart !== currentPiiFingerprint()) throw new Error('Corpus changed during scan. Run scan again.');
+                pbgcPiiFindings = merged;
+                piiScanFingerprint = fingerprintAtStart;
+                piiScanState = 'done';
+                piiLastScanAt = Date.now();
+
+                piiSet('piiCountBadge', pbgcPiiFindings.length);
+                updatePiiDiagnostics(diag);
+                renderPiiScanState();
+                renderPiiStats();
+                renderPiiFindingsTable(diag);
+                updatePiiEnforcementUI();
+                if (getPiiUnresolved().length > 0) {
+                    setTimeout(() => piiFocusFirstUnresolvedFinding(), 120);
+                }
+
+                const crit = pbgcPiiFindings.filter(f => f.severity === 'critical' || f.severity === 'high').length;
+                showToast('Scan complete — ' + pbgcPiiFindings.length + ' finding(s), ' + crit + ' critical/high', 'shield-alert');
+            } catch (e) {
+                console.error('[PII] scan failed:', e);
+                showToast('PII scan error: ' + (e && e.message ? e.message : e), 'alert-circle');
+                piiScanState = 'scan_failed';
+                piiScanFingerprint = null;
+            } finally {
+                piiScanLock = false;
+                renderPiiScanState();
+            }
+        }
+
+        function renderPiiScanState() {
+            const runBtn = document.getElementById('piiRunScanBtn');
+            const label = document.getElementById('piiRunScanBtnLabel');
+            const dot = document.getElementById('piiScanStateDot');
+            const status = document.getElementById('piiScanStatusText');
+            if (!runBtn || !status) return;
+
+            if (fileQueue.length === 0) {
+                runBtn.disabled = true;
+                dot.className = 'w-2 h-2 rounded-full bg-slate-600 shrink-0';
+                status.textContent = 'No documents in the queue. Add files or restore your saved batch, then run a scan.';
+                label.textContent = 'Run PBGC Scan';
+                return;
+            }
+            if (piiScanState === 'scanning') {
+                runBtn.disabled = true;
+                label.textContent = 'Scanning corpus…';
+                dot.className = 'w-2 h-2 rounded-full bg-indigo-400 animate-pulse shrink-0';
+                status.textContent = 'Scanning ' + fileQueue.length + ' queued document(s) for SSN, EIN, bank data, pension identifiers, contact data, and credentials.';
+                return;
+            }
+            runBtn.disabled = false;
+            label.textContent = 'Run PBGC Scan';
+            if (piiScanState === 'done' && piiLastScanAt) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+                const crit = pbgcPiiFindings.filter(f => f.severity === 'critical' || f.severity === 'high').length;
+                status.textContent = 'Last scan ' + new Date(piiLastScanAt).toLocaleTimeString() + ' · ' + pbgcPiiFindings.length + ' finding(s), ' + crit + ' critical/high across ' + fileQueue.length + ' document(s). Re-run anytime — your review decisions are preserved.';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-slate-600 shrink-0';
+                status.textContent = 'No scan run yet for the queued corpus. Click "Run PBGC Scan" to detect PII under IM 05-09 & IM 10-03.';
+            }
+        }
+
+        function renderPiiStats() {
+            const scanned = piiScanState === 'done';
+            const dash = '–';
+            piiSet('piiStatTotal', scanned ? pbgcPiiFindings.length : dash);
+            piiSet('piiStatCritical', scanned ? pbgcPiiFindings.filter(f => f.severity === 'critical' || f.severity === 'high').length : dash);
+            piiSet('piiStatPending', scanned ? pbgcPiiFindings.filter(f => f.status === 'pending').length : dash);
+            piiSet('piiStatResolved', scanned ? pbgcPiiFindings.filter(f => f.status === 'resolved').length : dash);
+        }
+
+        function piiSeverityRank(severity) {
+            return severity === 'critical' ? 0 : severity === 'high' ? 1 : severity === 'medium' ? 2 : 3;
+        }
+
+        function piiFindingSort(a, b) {
+            const aBlocking = (a.status !== 'resolved' && (a.severity === 'critical' || a.severity === 'high')) ? 0 : 1;
+            const bBlocking = (b.status !== 'resolved' && (b.severity === 'critical' || b.severity === 'high')) ? 0 : 1;
+            if (aBlocking !== bBlocking) return aBlocking - bBlocking;
+            if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+            const sev = piiSeverityRank(a.severity) - piiSeverityRank(b.severity);
+            if (sev !== 0) return sev;
+            return a.file.localeCompare(b.file) || a.type.localeCompare(b.type);
+        }
+
+        function piiHighlightFindingRow(id, shouldScroll = true) {
+            const row = document.getElementById('pii-row-' + id);
+            if (!row) return;
+            if (shouldScroll) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            row.classList.add('ring-2', 'ring-amber-400', 'ring-inset', 'bg-amber-500/5');
+            setTimeout(() => row.classList.remove('ring-2', 'ring-amber-400', 'ring-inset', 'bg-amber-500/5'), 1800);
+            const select = row.querySelector('select');
+            if (select) select.focus();
+        }
+
+        function piiFocusFirstUnresolvedFinding() {
+            const first = [...getPiiUnresolved()].sort(piiFindingSort)[0];
+            if (first) piiHighlightFindingRow(first.id, true);
+        }
+
+        function renderPiiFindingsTable(diag) {
+            const tbody = document.getElementById('pbgcPiiFindingsTableBody');
+            const filterSel = document.getElementById('piiFilterStatus');
+            const countEl = document.getElementById('piiFindingsCount');
+            const bulkBtn = document.getElementById('piiBulkResolveBtn');
+            if (!tbody) return;
+
+            const unresolved = getPiiUnresolved();
+            if (countEl) countEl.textContent = pbgcPiiFindings.length;
+            if (bulkBtn) bulkBtn.classList.toggle('hidden', unresolved.length === 0);
+
+            if (piiScanState !== 'done') {
+                tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-slate-500 italic font-sans">Run a scan to detect PII across the corpus.</td></tr>';
+                return;
+            }
+            if (pbgcPiiFindings.length === 0) {
+                let msg = 'No PII findings detected across the corpus. Corpus is clear under PBGC IM 05-09 & IM 10-03.';
+                if (diag && diag.docsWithText === 0) {
+                    msg = 'No extracted text to scan. Run the OCR/processing queue first, then scan again.';
+                }
+                tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-slate-500 italic font-sans">' + msg + '</td></tr>';
+                return;
+            }
+
+            const filter = filterSel ? filterSel.value : 'all';
+            let rows = [...pbgcPiiFindings].sort(piiFindingSort);
+            if (filter === 'unresolved') rows = rows.filter(f => f.status !== 'resolved' && (f.severity === 'critical' || f.severity === 'high'));
+            else if (filter === 'pending') rows = rows.filter(f => f.status === 'pending');
+            else if (filter === 'resolved') rows = rows.filter(f => f.status === 'resolved');
+
+            let html = '';
+            rows.forEach(f => {
+                const isBlocking = f.status !== 'resolved' && (f.severity === 'critical' || f.severity === 'high');
+                const sevClass = f.severity === 'critical' ? 'text-red-400 font-bold' : (f.severity === 'high' ? 'text-amber-400 font-semibold' : 'text-slate-400');
+                const sevBadge = '<span class="' + sevClass + '">' + f.severity.toUpperCase() + '</span>';
+                const statusPill = f.status === 'resolved'
+                    ? '<span class="inline-flex items-center gap-1 text-emerald-300"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Resolved</span>'
+                    : '<span class="inline-flex items-center gap-1 text-sky-300"><span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>Pending</span>';
+                html += `
+                    <tr id="pii-row-${f.id}" data-pii-unresolved="${isBlocking ? 'true' : 'false'}" class="hover:bg-slate-900/50 transition-colors ${isBlocking ? 'border-l-2 border-amber-500/50' : ''}">
+                        <td class="p-3 text-slate-300 truncate max-w-[140px]" title="${piiEsc(f.file)}">${piiEsc(f.file)}</td>
+                        <td class="p-3 text-indigo-300 font-semibold">${piiEsc(f.type)}</td>
+                        <td class="p-3">${sevBadge}</td>
+                        <td class="p-3 text-amber-200">${piiEsc(f.masked)}</td>
+                        <td class="p-3">${statusPill}</td>
+                        <td class="p-3">
+                            <select onchange="updateFindingAction('${f.id}', this.value)" aria-label="Action for ${piiEsc(f.type)} finding" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200">
+                                <option value="redact" ${f.action === 'redact' ? 'selected' : ''}>Redact</option>
+                                <option value="erase" ${f.action === 'erase' ? 'selected' : ''}>Erase</option>
+                                <option value="retain" ${f.action === 'retain' ? 'selected' : ''}>Retain (reviewed)</option>
+                                <option value="false_positive" ${f.action === 'false_positive' ? 'selected' : ''}>False Positive</option>
+                                ${f.status === 'resolved' ? '<option value="pending">Set Back to Pending</option>' : ''}
+                            </select>
+                        </td>
+                        <td class="p-3 text-slate-400 text-[10px] font-sans max-w-[190px]">${piiEsc(f.policy)}</td>
+                    </tr>`;
+            });
+            if (rows.length === 0) {
+                html = '<tr><td colspan="7" class="p-8 text-center text-slate-500 italic font-sans">No findings match the current filter.</td></tr>';
+            }
+            tbody.innerHTML = html;
+        }
+
+        async function piiBulkResolve() {
+            const unresolved = getPiiUnresolved();
+            if (unresolved.length === 0) return;
+            const now = Date.now();
+            unresolved.forEach(f => {
+                f.action = 'redact';
+                f.status = 'resolved';
+                f.resolvedAt = now;
+            });
+            await persistPiiReviewMap();
+            renderPiiStats();
+            renderPiiFindingsTable(null);
+            updatePiiEnforcementUI();
+            showToast('All critical/high findings resolved — Apply Redactions enabled', 'check-circle-2');
+        }
+
+        function refreshPiiBadge() {
+            try {
+                const badge = document.getElementById('piiCountBadge');
+                if (!badge) return;
+                badge.textContent = scanPbgcCorpus().findings.length;
+            } catch (e) {
+                console.error('PII badge refresh error:', e);
+            }
+        }
+
+        function updatePiiDiagnostics(diag) {
+            const box = document.getElementById('piiScanDiagnostics');
+            if (!box) return;
+            const msgEl = document.getElementById('piiDiagnosticMessage');
+            const loadBtn = document.getElementById('piiLoadSavedBatchBtn');
+            const errEl = document.getElementById('piiDetectorErrors');
+            piiSet('piiDiagDocs', diag.docs);
+            piiSet('piiDiagDocsText', diag.docsWithText);
+            piiSet('piiDiagChars', diag.chars.toLocaleString());
+            piiSet('piiDiagFailed', diag.failedDetectors.length);
+            if (diag.failedDetectors.length > 0) {
+                errEl.textContent = 'Detectors failed to load: ' + diag.failedDetectors.join(', ') + '. See browser console (F12) for details.';
+                errEl.classList.remove('hidden');
+            } else {
+                errEl.classList.add('hidden');
+            }
+            if (diag.docs === 0) {
+                msgEl.textContent = 'No documents in the queue. Add files via the drop zone, or click "Load Saved Batch" to restore your previous session.';
+                loadBtn.classList.remove('hidden');
+            } else if (diag.docsWithText === 0) {
+                msgEl.textContent = diag.docs + ' document(s) in queue but none have extracted text yet. Run the processing/OCR queue first, then scan.';
+                loadBtn.classList.add('hidden');
+            } else {
+                msgEl.textContent = diag.docsWithText + ' of ' + diag.docs + ' document(s) have extracted text — ' + diag.chars.toLocaleString() + ' characters ready to scan.';
+                loadBtn.classList.add('hidden');
+            }
+            box.classList.remove('hidden');
+        }
+
+        async function loadPiiSavedBatch() {
+            try {
+                await loadBatchFromDB();
+            } catch (e) {
+                console.error('Failed to load saved batch from PII modal:', e);
+            }
+            pbgcPiiFindings = [];
+            piiScanState = 'not_scanned';
+            piiLastScanAt = null;
+            piiExportOverride = null;
+            refreshPiiBadge();
+            const diag = computePiiDiag();
+            updatePiiDiagnostics(diag);
+            renderPiiScanState();
+            renderPiiStats();
+            renderPiiFindingsTable(diag);
+            updatePiiEnforcementUI();
+            showToast('Saved batch restored — run a scan to detect PII', 'database');
+        }
+
+        function getPiiUnresolved() {
+            return pbgcPiiFindings.filter(f => f.status !== 'resolved' && (f.severity === 'critical' || f.severity === 'high'));
+        }
+
+        function piiExportBlocked() {
+            if (!piiScanIsCurrent()) return true;
+            const redactionPending = pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved');
+            return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
+        }
+
+        function redactReviewedText(source, findings) {
+            let text = String(source == null ? '' : source);
+            const selected = (findings || []).filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
+                .slice().sort((a,b) => String(b.match || '').length - String(a.match || '').length || String(a.id || '').localeCompare(String(b.id || '')));
+            for (const f of selected) {
+                if (!f.match || !text.includes(f.match)) throw new Error('Redaction source is stale or absent');
+                text = text.split(f.match).join(f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') + ']');
+            }
+            return text;
+        }
+
+        // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
+        function piiExportGuard() {
+            if (piiExportBlocked()) {
+                const reason = !piiScanIsCurrent()
+                    ? 'Run a successful PII scan for the current corpus before export.'
+                    : pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved')
+                        ? 'Apply the selected redactions, then run the scan again.'
+                        : getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.';
+                showToast('Export blocked — ' + reason, 'alert-circle');
+                return false;
+            }
+            return true;
+        }
+
+        function updatePiiEnforcementUI() {
+            const gate = document.getElementById('piiEnforcementGate');
+            const gateFindings = document.getElementById('piiGateFindings');
+            const applyBtn = document.getElementById('piiApplyRedactionsBtn');
+            const unresolved = [...getPiiUnresolved()].sort(piiFindingSort);
+            const blocked = piiExportBlocked();
+
+            if (applyBtn) {
+                applyBtn.disabled = unresolved.length > 0 && !piiExportOverride;
+                applyBtn.title = unresolved.length > 0 && !piiExportOverride
+                    ? 'Resolve ' + unresolved.length + ' critical/high finding(s) to enable redaction'
+                    : 'Apply redactions to the stored corpus text';
+                if (!piiConfirmingApply) {
+                    applyBtn.textContent = unresolved.length > 0 && !piiExportOverride
+                        ? 'Apply Redactions to Corpus — ' + unresolved.length + ' pending'
+                        : 'Apply Redactions to Corpus';
+                }
+            }
+
+            if (!gate) return;
+            if (unresolved.length > 0) {
+                gate.classList.remove('hidden');
+                piiSet('piiGateMessage', unresolved.length + ' critical/high finding(s) await review — plaintext export and redaction are blocked.');
+                if (gateFindings) {
+                    gateFindings.innerHTML = unresolved.map(f => `<button type="button" onclick="piiHighlightFindingRow('${f.id}')" class="px-2 py-1 rounded-md bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/35 text-amber-100 text-[10px] font-mono cursor-pointer">${piiEsc(f.type)} · ${piiEsc(f.masked)}</button>`).join('');
+                }
+                const chk = document.getElementById('piiGateOverrideChk');
+                const btn = document.getElementById('piiGateOverrideBtn');
+                piiSet('piiGateOverrideCount', unresolved.length);
+                if (btn && chk) btn.disabled = !chk.checked;
+                const active = document.getElementById('piiGateOverrideActive');
+                if (piiExportOverride && active) {
+                    piiSet('piiGateOverrideAt', new Date(piiExportOverride.acknowledgedAt).toLocaleTimeString());
+                    active.classList.remove('hidden');
+                } else if (active) {
+                    active.classList.add('hidden');
+                }
+            } else {
+                gate.classList.add('hidden');
+                if (gateFindings) gateFindings.innerHTML = '';
+            }
+        }
+
+        function piiAcknowledgeRisk() {
+            const count = getPiiUnresolved().length;
+            piiExportOverride = { acknowledgedAt: Date.now(), unresolvedCount: count };
+            showToast('Override recorded — ' + count + ' unresolved finding(s) may now be exported. Decision logged in-session.', 'alert-triangle');
+            updatePiiEnforcementUI();
+        }
+
+        async function updateFindingAction(id, action) {
+            const f = pbgcPiiFindings.find(x => x.id === id);
+            if (!f) return;
+            const wasUnresolved = getPiiUnresolved().length;
+            if (action === 'pending') {
+                f.action = 'retain';
+                f.status = 'pending';
+                f.resolvedAt = null;
+            } else {
+                f.action = action;
+                f.status = 'resolved';
+                f.resolvedAt = Date.now();
+            }
+            await persistPiiReviewMap();
+            renderPiiStats();
+            renderPiiFindingsTable(null);
+            updatePiiEnforcementUI();
+            const nowUnresolved = getPiiUnresolved().length;
+            if (action === 'pending') {
+                showToast('Finding returned to Pending review', 'undo-2');
+                piiFocusFirstUnresolvedFinding();
+            } else if (wasUnresolved > 0 && nowUnresolved === 0) {
+                showToast('All critical/high findings resolved — Apply Redactions enabled', 'check-circle-2');
+            } else {
+                showToast('Finding marked "' + action.replace(/_/g, ' ') + '" — ' + nowUnresolved + ' critical/high finding(s) still pending', 'shield-check');
+            }
+        }
+
+        async function applyRedactionsToQueue() {
+            const unresolved = getPiiUnresolved();
+            if (unresolved.length > 0 && !piiExportOverride) {
+                showToast('Resolve ' + unresolved.length + ' critical/high finding(s) (or record an acknowledgment) before applying redactions', 'alert-circle');
+                return;
+            }
+
+            const applyBtn = document.getElementById('piiApplyRedactionsBtn');
+            const targets = pbgcPiiFindings.filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
+            const docs = new Set(targets.map(f => f.fileId));
+            if (targets.length === 0) {
+                showToast('No resolved findings marked for redaction or erasure', 'info');
+                return;
+            }
+
+            // Two-step confirmation: destructive, irreversible edit to stored corpus text.
+            if (!piiConfirmingApply) {
+                const redact = targets.filter(f => f.action === 'redact').length;
+                const erase = targets.filter(f => f.action === 'erase').length;
+                piiConfirmingApply = { at: Date.now(), redact, erase, docs: docs.size };
+                if (applyBtn) {
+                    applyBtn.classList.add('bg-red-700', 'ring-2', 'ring-red-400', 'ring-offset-2', 'ring-offset-slate-950');
+                    applyBtn.textContent = 'Confirm? Redact ' + redact + ' / Erase ' + erase + ' in ' + docs.size + ' doc(s)';
+                    applyBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+                if (piiConfirmTimer) clearTimeout(piiConfirmTimer);
+                piiConfirmTimer = setTimeout(() => {
+                    piiConfirmingApply = null;
+                    piiResetApplyButton();
+                }, 6000);
+                return;
+            }
+
+            if (Date.now() - piiConfirmingApply.at > 6000) {
+                piiConfirmingApply = null;
+                piiResetApplyButton();
+                showToast('Confirmation expired — click again to re-confirm', 'alert-circle');
+                return;
+            }
+            piiConfirmingApply = null;
+            if (piiConfirmTimer) clearTimeout(piiConfirmTimer);
+            piiResetApplyButton();
+
+            let redactedCount = 0;
+            const originals = new Map();
+            for (const item of fileQueue) {
+                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
+                if (!itemFindings.length) continue;
+                let newText = String(item.text || '');
+                originals.set(item.id, newText);
+                newText = redactReviewedText(newText, itemFindings);
+                if (newText === originals.get(item.id)) throw new Error('Redaction did not change the source text.');
+                item.text = newText;
+                await db.pages.update(item.id, { text: newText });
+                redactedCount++;
+            }
+
+            if (activeInspectorId) {
+                const activeItem = fileQueue.find(f => f.id === activeInspectorId);
+                if (activeItem) {
+                    document.getElementById('inspectorTextarea').value = activeItem.text;
+                }
+            }
+
+            renderResultsGrid();
+            updateTokenEstimate();
+            pbgcPiiFindings = [];
+            await clearPersistedPiiReviewMap();
+            piiScanState = 'not_scanned';
+            piiLastScanAt = null;
+            piiExportOverride = null;
+            if (redactedCount > 0) piiRedactionsApplied = true;
+            refreshPiiBadge();
+            renderPiiScanState();
+            renderPiiStats();
+            renderPiiFindingsTable(null);
+            updatePiiEnforcementUI();
+            toggleModal('pbgcPiiModal', false);
+            showToast('Applied PBGC PII redactions across ' + redactedCount + ' document(s) — re-run the scan to confirm the corpus is clear', 'shield-check');
+        }
+
+        function piiResetApplyButton() {
+            const applyBtn = document.getElementById('piiApplyRedactionsBtn');
+            if (!applyBtn) return;
+            applyBtn.classList.remove('bg-red-700', 'ring-2', 'ring-red-400', 'ring-offset-2', 'ring-offset-slate-950');
+            updatePiiEnforcementUI();
+        }
+
+        function buildPiiComplianceReport() {
+            const unresolved = getPiiUnresolved();
+            return {
+                generatedAt: new Date().toISOString(),
+                scanState: piiScanState,
+                lastScanAt: piiLastScanAt ? new Date(piiLastScanAt).toISOString() : null,
+                documentsInQueue: fileQueue.length,
+                findingsTotal: pbgcPiiFindings.length,
+                unresolvedCriticalHigh: unresolved.length,
+                overrideActive: !!piiExportOverride,
+                overrideAcknowledgedAt: piiExportOverride ? new Date(piiExportOverride.acknowledgedAt).toISOString() : null,
+                findings: pbgcPiiFindings.map(f => ({
+                    id: f.id,
+                    documentReference: 'document-' + (fileQueue.findIndex(d => d.id === f.fileId) + 1),
+                    type: f.type,
+                    severity: f.severity,
+                    masked: f.masked,
+                    action: f.action,
+                    status: f.status,
+                    policy: f.policy,
+                    resolvedAt: f.resolvedAt ? new Date(f.resolvedAt).toISOString() : null,
+                    scannedAt: f.scannedAt ? new Date(f.scannedAt).toISOString() : null
+                }))
+            };
+        }
+
+        function downloadBlob(blob, fileName) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportPiiComplianceReportJson() {
+            if (!piiExportGuard()) return;
+            const report = buildPiiComplianceReport();
+            const stamp = getFormattedTimestamp();
+            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-compliance-report-${stamp}.json`);
+            showToast('Downloaded PII compliance JSON report', 'download');
+        }
+
+        function exportPiiComplianceReportCsv() {
+            if (!piiExportGuard()) return;
+            const report = buildPiiComplianceReport();
+            const rows = [
+                ['id','file','fileId','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
+            ];
+            report.findings.forEach(f => {
+                rows.push([f.id, f.file, f.fileId, f.type, f.severity, f.masked, f.action, f.status, f.policy, f.resolvedAt || '', f.scannedAt || '']);
+            });
+            const csv = rows.map(row => row.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const stamp = getFormattedTimestamp();
+            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-compliance-report-${stamp}.csv`);
+            showToast('Downloaded PII compliance CSV report', 'download');
+        }

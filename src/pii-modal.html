@@ -1,0 +1,155 @@
+    <!-- PBGC PII Detection & Redaction Modal (IM 05-09, IM 10-03, IM 15-03) -->
+    <div id="pbgcPiiModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center hidden">
+        <div class="bg-zinc-950 border border-slate-800 rounded-3xl max-w-4xl w-full p-7 shadow-2xl space-y-5 ring-1 ring-white/15 flex flex-col max-h-[90vh]" role="dialog" aria-modal="true" aria-labelledby="piiModalTitle">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-4 shrink-0">
+                <h3 id="piiModalTitle" class="text-base font-bold text-white flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400">
+                        <i data-lucide="shield-alert" class="w-5 h-5"></i>
+                    </div>
+                    PBGC PII Detector & Redaction Studio
+                </h3>
+                <button onclick="toggleModal('pbgcPiiModal', false)" aria-label="Close PII detector" class="inline-flex items-center justify-center text-slate-400 hover:text-slate-200 p-1.5 rounded-xl hover:bg-slate-800 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <p class="text-[10px] text-slate-500 font-sans -mt-3 -mb-1">Compliant with PBGC IM 05-09 (Privacy Program) · IM 10-03 (Protecting PII) · IM 15-03 (Records Management)</p>
+
+            <div class="flex-1 overflow-y-auto space-y-4 text-xs text-slate-300 pr-1">
+                <!-- Scan status banner -->
+                <div class="bg-black border border-slate-800 rounded-2xl p-4 shadow-inner" aria-live="polite">
+                    <div class="flex items-center justify-between gap-3 flex-wrap">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span id="piiScanStateDot" class="w-2 h-2 rounded-full bg-slate-600 shrink-0"></span>
+                                <h4 class="font-bold text-white">Scan Status</h4>
+                            </div>
+                            <p id="piiScanStatusText" class="text-slate-400 mt-1 text-[11px] leading-snug">No scan run yet for the queued corpus. Click "Run PBGC Scan" to detect PII under IM 05-09 & IM 10-03.</p>
+                        </div>
+                        <button id="piiRunScanBtn" onclick="runPbgcPiiScan()" class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-xs rounded-xl transition-all shadow-md cursor-pointer disabled:cursor-not-allowed shrink-0">
+                            <i data-lucide="scan-search" class="w-4 h-4"></i>
+                            <span id="piiRunScanBtnLabel">Run PBGC Scan</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-black border border-slate-800 p-3.5 rounded-2xl text-center shadow-inner">
+                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Total Findings</div>
+                        <div id="piiStatTotal" class="text-lg font-bold text-white font-mono mt-1">0</div>
+                    </div>
+                    <div class="bg-black border border-slate-800 p-3.5 rounded-2xl text-center shadow-inner">
+                        <div class="text-[10px] text-red-400 uppercase font-semibold">Critical / High</div>
+                        <div id="piiStatCritical" class="text-lg font-bold text-red-400 font-mono mt-1">0</div>
+                    </div>
+                    <div class="bg-black border border-slate-800 p-3.5 rounded-2xl text-center shadow-inner">
+                        <div class="text-[10px] text-amber-400 uppercase font-semibold">Pending Review</div>
+                        <div id="piiStatPending" class="text-lg font-bold text-amber-400 font-mono mt-1">0</div>
+                    </div>
+                    <div class="bg-black border border-slate-800 p-3.5 rounded-2xl text-center shadow-inner">
+                        <div class="text-[10px] text-emerald-400 uppercase font-semibold">Resolved</div>
+                        <div id="piiStatResolved" class="text-lg font-bold text-emerald-400 font-mono mt-1">0</div>
+                    </div>
+                </div>
+
+                <!-- Scan Diagnostics: queue/text state so "0 findings" is explainable -->
+                <div id="piiScanDiagnostics" class="hidden bg-slate-900/70 border border-slate-700 rounded-2xl p-4 text-[11px] space-y-2.5">
+                    <div class="flex items-start justify-between gap-3 flex-wrap">
+                        <div class="flex items-center gap-2 text-slate-200 min-w-0">
+                            <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                            <span id="piiDiagnosticMessage" class="leading-snug">Corpus state will appear here.</span>
+                        </div>
+                        <button id="piiLoadSavedBatchBtn" onclick="loadPiiSavedBatch()" class="hidden px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold text-[10px] rounded-lg border border-emerald-500/30 transition-all cursor-pointer shrink-0">
+                            Load Saved Batch
+                        </button>
+                    </div>
+                    <div id="piiDetectorErrors" class="hidden text-amber-400 font-mono text-[10px] leading-relaxed"></div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-slate-400">
+                        <div>Docs in queue: <span id="piiDiagDocs" class="text-slate-200 font-semibold">0</span></div>
+                        <div>Docs with text: <span id="piiDiagDocsText" class="text-slate-200 font-semibold">0</span></div>
+                        <div>Chars extracted: <span id="piiDiagChars" class="text-slate-200 font-semibold">0</span></div>
+                        <div>Detectors failed: <span id="piiDiagFailed" class="text-slate-200 font-semibold">0</span></div>
+                    </div>
+                </div>
+
+                <!-- Enforcement gate banner -->
+                <div id="piiEnforcementGate" class="hidden bg-amber-950/40 border border-amber-500/40 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex items-start gap-2 text-amber-200 text-[11px] font-sans leading-snug">
+                        <i data-lucide="lock-keyhole" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                        <div class="space-y-2 min-w-0 flex-1">
+                            <p class="font-semibold" id="piiGateMessage">Critical/high findings await review.</p>
+                            <p class="text-amber-200/90">Per PBGC IM 05-09 & IM 10-03, critical/high PII must be resolved (redacted, erased, or reviewed) before the corpus leaves this workspace. Encrypted ZIP export remains available.</p>
+                            <div id="piiGateFindings" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 text-[11px] flex-wrap">
+                        <button onclick="piiFocusFirstUnresolvedFinding()" class="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 font-semibold text-[10px] rounded-lg border border-amber-500/40 transition-all cursor-pointer shrink-0">
+                            Go to first pending
+                        </button>
+                        <button onclick="piiBulkResolve()" class="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-200 font-semibold text-[10px] rounded-lg border border-indigo-500/40 transition-all cursor-pointer shrink-0">
+                            Resolve all here
+                        </button>
+                        <input type="checkbox" id="piiGateOverrideChk" class="accent-amber-500" onchange="document.getElementById('piiGateOverrideBtn').disabled = !this.checked">
+                        <label for="piiGateOverrideChk" class="text-amber-200">I acknowledge the risk and authorize export of <span id="piiGateOverrideCount" class="font-bold">0</span> unresolved finding(s)</label>
+                        <button id="piiGateOverrideBtn" onclick="piiAcknowledgeRisk()" disabled class="ml-auto px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 font-semibold text-[10px] rounded-lg border border-amber-500/40 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 shrink-0">
+                            Record Decision
+                        </button>
+                    </div>
+                    <p id="piiGateOverrideActive" class="hidden text-[10px] text-amber-300/80 font-mono">Override active — recorded <span id="piiGateOverrideAt"></span>. Cleared on the next scan.</p>
+                </div>
+
+                <!-- Findings Table -->
+                <div class="border border-slate-800 rounded-2xl overflow-x-auto overflow-y-hidden bg-black shadow-inner">
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-950 border-b border-slate-800 flex-wrap">
+                        <span class="text-[11px] text-slate-400 font-sans font-semibold">Findings <span id="piiFindingsCount" class="text-slate-200">0</span></span>
+                        <div class="flex items-center gap-2">
+                            <select id="piiFilterStatus" onchange="renderPiiFindingsTable()" class="bg-slate-800 border border-slate-700 text-slate-200 text-[11px] rounded-lg px-2 py-1.5 cursor-pointer outline-none">
+                                <option value="all">All severities</option>
+                                <option value="unresolved">Critical / high (unresolved)</option>
+                                <option value="pending">Pending review</option>
+                                <option value="resolved">Resolved</option>
+                            </select>
+                            <button id="piiBulkResolveBtn" onclick="piiBulkResolve()" class="hidden px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-200 font-semibold text-[10px] rounded-lg border border-indigo-500/40 transition-all cursor-pointer shrink-0">
+                                Resolve all critical/high
+                            </button>
+                        </div>
+                    </div>
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-zinc-950 border-b border-slate-800 text-slate-400 font-semibold uppercase text-[10px]">
+                            <tr>
+                                <th class="p-3">File</th>
+                                <th class="p-3">Type</th>
+                                <th class="p-3">Severity</th>
+                                <th class="p-3">Masked Match</th>
+                                <th class="p-3">Status</th>
+                                <th class="p-3">Action</th>
+                                <th class="p-3">Policy / Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pbgcPiiFindingsTableBody" class="divide-y divide-slate-800/60 font-mono text-[11px]">
+                            <tr>
+                                <td colspan="7" class="p-8 text-center text-slate-500 italic font-sans">Run a scan to detect PII across the corpus.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between shrink-0 flex-wrap gap-2">
+                <span class="text-[10px] text-slate-500 font-sans">Local-only processing — no data leaves this device. Redaction applies to stored text (IM 15-03 disposal-friendly).</span>
+                <div class="flex items-center space-x-2.5 flex-wrap justify-end">
+                    <button onclick="exportPiiComplianceReportJson()" class="px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 font-semibold text-[11px] rounded-xl transition-all cursor-pointer border border-slate-700">
+                        PII Report JSON
+                    </button>
+                    <button onclick="exportPiiComplianceReportCsv()" class="px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 font-semibold text-[11px] rounded-xl transition-all cursor-pointer border border-slate-700">
+                        PII Report CSV
+                    </button>
+                    <button id="piiApplyRedactionsBtn" onclick="applyRedactionsToQueue()" class="px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-xs rounded-xl transition-all shadow-md cursor-pointer disabled:cursor-not-allowed">
+                        Apply Redactions to Corpus
+                    </button>
+                    <button onclick="toggleModal('pbgcPiiModal', false)" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-750 text-slate-200 font-semibold text-xs rounded-xl transition-all cursor-pointer">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>

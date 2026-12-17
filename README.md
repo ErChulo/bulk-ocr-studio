@@ -175,3 +175,15 @@ bulk-ocr-studio/
 
 ## 🛡️ License
 Distributed under the **MIT License**. See [LICENSE](LICENSE). Feel free to use, modify, and integrate into your data pipelines.
+
+## Maintain the shared PII controls
+
+Edit `src/pii-engine.js` and `src/pii-modal.html`, not their generated copies. Run:
+
+```sh
+python3 scripts/sync_pii.py
+python3 scripts/sync_pii.py --check
+npm run test:unit
+```
+
+Commit the shared sources and both generated HTML files. The unit tests and offline archive builder reject stale generated blocks, even if both editions have identical stale code. The existing CI check still compares the two embedded blocks byte for byte. The browser loads no new runtime dependency.
