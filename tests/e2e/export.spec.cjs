@@ -95,3 +95,56 @@ for(const mode of ['no database','no record','stored differs','write fails','mem
   await page.reload({waitUntil:'domcontentloaded'});expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
  });
 }
+
+test('X1 hostile document fields remain literal across views, export and reload',async({page})=>{
+ await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));
+ await page.goto(app,{waitUntil:'domcontentloaded'});
+ const name='<img src=x onerror=window.pwned=1>.txt';
+ const hostile='<img id="x1-injected" src=x onerror="window.pwned=1">&"\'';
+ const noInjection=async()=>{
+  expect(await page.evaluate(()=>window.pwned)).toBeUndefined();
+  await expect(page.locator('img[src="x"], #x1-injected')).toHaveCount(0);
+ };
+ await page.locator('#fileInput').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from('synthetic text')});
+ await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(1);
+ await noInjection();
+ await expect(page.locator('#fileQueueList h4')).toHaveText(name);
+ const record={id:"x1');window.pwned=1;//",name,path:'folder/'+hostile,sourceFilename:hostile+'.txt',type:'text/'+hostile,text:hostile+' SSN 123456789',status:'completed',size:42,lowConfidenceWords:[{text:hostile,confidence:15}],error:hostile};
+ await page.evaluate(async record=>{
+  await db.pages.clear();await db.pages.put(record);
+  fileQueue=[{...record,previewUrl:'x" onerror="window.pwned=1'}];updateQueueUI();renderResultsGrid();
+ },record);
+ const views=async()=>{
+  await expect(page.locator('#fileQueueList h4')).toHaveText(name);
+  await page.locator('#fileQueueList h4').click();
+  await expect(page.locator('#inspectorTitle')).toHaveText(name);
+  await expect(page.locator('#inspectorTextarea')).toHaveValue(record.text);
+  await page.locator('#resultsContainer h4').last().click();
+  await expect(page.locator('#inspectorTitle')).toHaveText(name);
+  await expect(page.locator('#resultsContainer')).toContainText(record.text);
+  await page.evaluate(()=>{document.getElementById('searchInput').value='img';renderResultsGrid();});
+  await expect(page.locator('#resultsContainer')).toContainText(record.text);
+  await page.evaluate(()=>{document.getElementById('searchInput').value='';renderResultsGrid();openLowConfWizardForActiveItem();});
+  await expect(page.locator('#lowConfItemName')).toHaveText(name);
+  await expect(page.locator('#lowConfWordDisplay')).toHaveText(hostile);
+  await expect(page.locator('#lowConfInput')).toHaveValue(hostile);
+  await page.evaluate(async hostile=>{closeLowConfWizard();showToast(hostile);await runPbgcPiiScan();openPbgcPiiModal();},hostile);
+  await expect(page.locator('#pbgcPiiFindingsTableBody')).toContainText(name);
+  await noInjection();
+  await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,'retain');toggleModal('pbgcPiiModal',false);openJsoncPreviewModal();});
+  const d=parse(await page.locator('#jsoncPreviewArea').inputValue()).documents[0];
+  expect(d).toMatchObject({id:record.id,name,path:record.path,sourceFilename:record.sourceFilename,mimeType:record.type,extractedText:record.text,lowConfidenceWordsCount:1});
+  await page.evaluate(()=>toggleModal('jsoncPreviewModal',false));
+  const pending=page.waitForEvent('download');await page.evaluate(()=>exportAsJson());
+  const out=JSON.parse(fs.readFileSync(await (await pending).path(),'utf8'))[0];
+  expect(out).toMatchObject({id:record.id,name,path:record.path,sourceFilename:record.sourceFilename,type:record.type,text:record.text,error:record.error,lowConfidenceWordsCount:1});
+  expect(await page.evaluate(async id=>db.pages.get(id),record.id)).toMatchObject(record);
+  await page.evaluate(hostile=>showToast(hostile),hostile);
+  await expect(page.locator('#toastMessage')).toHaveText(hostile);
+  await noInjection();
+ };
+ await views();
+ await page.reload({waitUntil:'domcontentloaded'});
+ await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(1);
+ await views();
+});
