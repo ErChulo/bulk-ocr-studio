@@ -17,3 +17,53 @@ test('application JSON and JSONC exports preserve order, metadata, Unicode and e
  const errors=[];const jsonc=parse(fs.readFileSync('test-results/export.jsonc','utf8'),errors);expect(errors.map(e=>printParseErrorCode(e.error))).toEqual([]);
  expect(jsonc.documents).toHaveLength(3);expect(jsonc.documents.map(d=>d.id)).toEqual(['d1','d2','d3']);expect(jsonc.documents.map(d=>d.name)).toEqual(docs.map(d=>d.name));expect(jsonc.documents[0].extractedText).toBe(docs[0].text);expect(jsonc.documents[1].extractedText).toContain('Ω');expect(jsonc.documents[2].extractedText).toBe('');expect(requests).toEqual([]);
 });
+
+test('D1-D7 load, scan, resolve, atomically redact, rescan and export no synthetic PII',async({page})=>{
+ const requests=[];page.on('request',r=>{if(/^(?:https?|wss?|ftp):/i.test(r.url()))requests.push(r.url());});page.on('websocket',w=>requests.push(w.url()));await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));
+ await page.goto(app,{waitUntil:'domcontentloaded'});
+ const secrets=['123456789','234.56.7890','345 - 67 - 8901','456-78-9012','01/02/1960','1960-01-02'];
+ await page.locator('#fileInput').setInputFiles([
+  {name:'SSN 234.56.7890.txt',mimeType:'text/plain',buffer:Buffer.from('Synthetic benefit text; account 123456789; born 01/02/1960.')},
+  {name:'second.txt',mimeType:'text/plain',buffer:Buffer.from('Synthetic second text; SSN: 345 - 67 - 8901; DOB 1960-01-02.')}
+ ]);
+ await expect.poll(()=>page.evaluate(async()=>({queue:fileQueue.length,stored:await db.pages.count()}))).toEqual({queue:2,stored:2});
+ await page.evaluate(async()=>{
+  const item=fileQueue[0];item.path='synthetic/SSN 456-78-9012/record.txt';item.sourceFilename='SSN 234.56.7890.txt';item.lowConfidenceWords=[{text:'123456789',confidence:40}];
+  const other=fileQueue[1];other.lowConfidenceWords=[{text:'345 - 67 - 8901',confidence:30}];
+  for(const d of fileQueue) await db.pages.update(d.id,{path:d.path,sourceFilename:d.sourceFilename,lowConfidenceWords:d.lowConfidenceWords});
+  await runPbgcPiiScan();
+ });
+ const fields=await page.evaluate(()=>[...new Set(pbgcPiiFindings.map(f=>f.field))].sort());
+ expect(fields).toEqual(['name','path','sourceFilename','text']);expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+ await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,f.type==='BANK_ACCOUNT'?'erase':'redact');});
+ // Inject failure into the second record put, after the first put was queued in the same transaction.
+ const snapshot=await page.evaluate(async()=>({queue:fileQueue.map(({text,name,path,sourceFilename,lowConfidenceWords})=>({text,name,path,sourceFilename,lowConfidenceWords})),stored:(await db.pages.toArray()).map(({text,name,path,sourceFilename,lowConfidenceWords})=>({text,name,path,sourceFilename,lowConfidenceWords}))}));
+ const failed=await page.evaluate(async()=>{
+  const original=IDBObjectStore.prototype.put;let writes=0;
+  IDBObjectStore.prototype.put=function(...args){if(this.name===STORE_NAME&&++writes===2)throw new Error('synthetic second write failure');return original.apply(this,args);};
+  try{await applyRedactionsToQueue();await applyRedactionsToQueue();}finally{IDBObjectStore.prototype.put=original;}
+  return {writes,state:piiScanState,blocked:piiExportBlocked(),message:document.getElementById('toastMessage').textContent};
+ });
+ expect(failed.writes).toBe(2);expect(failed.state).toBe('scan_failed');expect(failed.blocked).toBe(true);expect(failed.message).toContain('synthetic second write failure');
+ expect(await page.evaluate(async()=>({queue:fileQueue.map(({text,name,path,sourceFilename,lowConfidenceWords})=>({text,name,path,sourceFilename,lowConfidenceWords})),stored:(await db.pages.toArray()).map(({text,name,path,sourceFilename,lowConfidenceWords})=>({text,name,path,sourceFilename,lowConfidenceWords}))}))).toEqual(snapshot);
+ await page.evaluate(async()=>{await runPbgcPiiScan();await applyRedactionsToQueue();await applyRedactionsToQueue();});
+ expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+ const after=await page.evaluate(async()=>({queue:fileQueue.map(d=>({text:d.text,name:d.name,path:d.path,sourceFilename:d.sourceFilename,lowConfidenceWords:d.lowConfidenceWords})),stored:(await db.pages.toArray()).map(d=>({text:d.text,name:d.name,path:d.path,sourceFilename:d.sourceFilename,lowConfidenceWords:d.lowConfidenceWords}))}));
+ for(const needle of secrets)expect(JSON.stringify(after)).not.toContain(needle);
+ expect(after.queue.every(d=>d.lowConfidenceWords.length===0)).toBe(true);expect(after.stored.every(d=>d.lowConfidenceWords.length===0)).toBe(true);
+ expect(after.queue[0].text).toContain('[ERASED]');
+ await page.reload({waitUntil:'domcontentloaded'});await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(2);
+ await page.evaluate(()=>runPbgcPiiScan());
+ expect(await page.evaluate(()=>({state:piiScanState,count:pbgcPiiFindings.length,blocked:piiExportBlocked()}))).toEqual({state:'done',count:0,blocked:false});
+ // Check actual download bytes, not just the in-memory export model.
+ const save=async(fn)=>{const pending=page.waitForEvent('download');await page.evaluate(fn);const d=await pending;return {name:d.suggestedFilename(),bytes:fs.readFileSync(await d.path())};};
+ for(const fn of [()=>exportAllAsSingleTxt(),()=>exportAsJson(),()=>exportAsJsonc(),()=>exportPiiComplianceReportJson(),()=>exportPiiComplianceReportCsv(),()=>{activeInspectorId=fileQueue[0].id;downloadSingleTxt();}]){
+  const out=await save(fn);for(const needle of secrets){expect(out.name).not.toContain(needle);expect(out.bytes.toString()).not.toContain(needle);}
+  if(out.name.endsWith('.json')&&!out.name.startsWith('pii-')){const data=JSON.parse(out.bytes);expect(data.every(d=>d.lowConfidenceWordsCount===0&&!Object.hasOwn(d,'lowConfidenceWords'))).toBe(true);}
+ }
+ await page.evaluate(()=>exportAllAsZip());await page.locator('#zipPasswordInput').fill('');
+ const archive=await save(()=>confirmAndGenerateProtectedZip());
+ const entries=await page.evaluate(async bytes=>{const reader=new zip.ZipReader(new zip.Uint8ArrayReader(new Uint8Array(bytes)));try{const result=[];for(const entry of await reader.getEntries()) result.push({name:entry.filename,text:await entry.getData(new zip.TextWriter())});return result;}finally{await reader.close();}},Array.from(archive.bytes));
+ expect(entries).toHaveLength(3);for(const needle of secrets)expect(JSON.stringify(entries)).not.toContain(needle);
+ expect(requests).toEqual([]);
+});

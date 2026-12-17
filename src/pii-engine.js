@@ -9,6 +9,7 @@
         let piiRedactionsApplied = false;
         let piiConfirmingApply = null; // { at: Date.now(), redact, erase, docs } — awaiting second click
         let piiConfirmTimer = null;
+        let piiApplyingRedactions = false;
 
         function piiHash(input) {
             let h = 5381;
@@ -19,7 +20,7 @@
         }
 
         function currentPiiFingerprint() {
-            return piiHash(JSON.stringify({detectorConfig:'pbgc-pii-detectors-v1',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||d.fileName||''),path:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))}));
+            return JSON.stringify({detectorConfig:'pbgc-pii-detectors-v2',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||''),path:String(d.path||''),sourceFilename:String(d.sourceFilename||''),relativePath:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))});
         }
         function piiScanIsCurrent() { return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint(); }
 
@@ -93,7 +94,7 @@
 
         // Use string patterns compiled safely at runtime to prevent any escape sequence corruption
         const pbgcPatterns = [
-            { type: "SSN", pattern: "(?<!\\d)(?!000|666|9\\d{2})\\d{3}[- ]?\\d{2}[- ]?\\d{4}(?!\\d)", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
+            { type: "SSN", pattern: "(?<!\\d)(?!000|666|9\\d{2})\\d{3}(?:(?!00)\\d{2}(?!0000)\\d{4}|[ \\t]*([.-])[ \\t]*(?!00)\\d{2}[ \\t]*\\1[ \\t]*(?!0000)\\d{4}|[ \\t]+(?!00)\\d{2}[ \\t]+(?!0000)\\d{4})(?!\\d)", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
             { type: "EIN_OR_ROUTING", pattern: "(?<!\\d)(?:\\d{2}-\\d{7}|\\d{9})(?!\\d)", flags: "g", severity: "high", confidence: 0.7, policy: "Financial or organizational identifier" },
             { type: "BANK_ACCOUNT", pattern: "\\b(?:account|acct|bank account)[:\\s#-]*\\d{6,17}(?!\\d)", flags: "gi", severity: "critical", confidence: 0.88, policy: "Bank or payment data requiring strong safeguards" },
             { type: "PENSION_ACCOUNT", pattern: "\\b(?:participant|claim|annuity|benefit|pension)[:\\s#-]*\\d{3,12}(?!\\d)", flags: "gi", severity: "high", confidence: 0.72, policy: "Participant/benefit identifier (pension PII under IM 05-09)" },
@@ -101,7 +102,7 @@
             { type: "EMAIL", pattern: "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", flags: "g", severity: "medium", confidence: 0.9, policy: "Linkable identifier under PBGC privacy policy" },
             { type: "PHONE", pattern: "(?<!\\d)(?:\\+?1[-.\\s]*)?\\(?[2-9]\\d{2}\\)?[-.\\s]*\\d{3}[-.\\s]*\\d{4}(?!\\d)", flags: "g", severity: "medium", confidence: 0.85, policy: "Linkable contact identifier" },
             { type: "CREDIT_CARD", pattern: "(?<!\\d)(?:4[0-9]{12}(?:[0-9]{3})?|4[0-9]{3}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|5[1-5][0-9]{14}|5[1-5][0-9]{2}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|3[47][0-9]{13})(?!\\d)", flags: "g", severity: "critical", confidence: 0.9, policy: "Financial account data" },
-            { type: "DOB", pattern: "\\b(?:DOB|date of birth|birth date)[:\\s-]*(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}(?!\\d)", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
+            { type: "DOB", pattern: "\\b(?:DOB|date of birth|birth date|born(?: on)?)[:\\s-]*(?:(?:0?[1-9]|1[0-2])([/-])(?:0?[1-9]|[12]\\d|3[01])\\1(?:19|20)\\d{2}|(?:19|20)\\d{2}([/-])(?:0?[1-9]|1[0-2])\\2(?:0?[1-9]|[12]\\d|3[01]))(?!\\d)", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
             { type: "AWS_KEY", pattern: "\\bAKIA[0-9A-Z]{16}\\b", flags: "g", severity: "critical", confidence: 0.98, policy: "Credential or technical secret" }
         ];
 
@@ -119,41 +120,49 @@
         // Note: `diag` is already fully computed by computePiiDiag(); do NOT re-tally it here.
         function computePiiCorpus(diag, scanId) {
             const findings = [];
-            fileQueue.forEach(item => {
-                if (!item.text) return;
-                pbgcPatterns.forEach(det => {
-                    try {
-                        const rx = new RegExp(det.pattern, det.flags);
-                        let match;
-                        const seenVals = new Set();
-                        while ((match = rx.exec(item.text)) !== null) {
-                            const val = match[0];
-                            if (!val || seenVals.has(val)) continue;
-                            seenVals.add(val);
-                            const masked = val.length <= 4 ? "****" : "*".repeat(val.length - 4) + val.slice(-4);
-                            findings.push({
-                                id: 'pii_' + piiHash(item.id + '|' + det.type + '|' + val + '|' + match.index),
-                                scanId: scanId,
-                                fileId: item.id,
-                                file: item.name,
-                                type: det.type,
-                                match: val,
-                                masked,
-                                severity: det.severity,
-                                confidence: det.confidence,
-                                policy: det.policy,
-                                action: (det.severity === 'critical' || det.severity === 'high') ? 'redact' : 'retain',
-                                status: 'pending',
-                                resolvedAt: null,
-                                scannedAt: Date.now()
-                            });
+            const fields = ['text', 'name', 'path', 'sourceFilename'];
+            for (const det of pbgcPatterns) {
+                try {
+                    const rx = new RegExp(det.pattern, det.flags);
+                    if (!rx.global) throw new Error('Detector must use the global flag');
+                    for (const item of fileQueue) {
+                        for (const field of fields) {
+                            const source = String(item[field] == null ? '' : item[field]);
+                            if (!source) continue;
+                            rx.lastIndex = 0;
+                            const seenVals = new Set();
+                            let match;
+                            while ((match = rx.exec(source)) !== null) {
+                                const val = match[0];
+                                if (!val) { rx.lastIndex++; continue; }
+                                if (seenVals.has(val)) continue;
+                                seenVals.add(val);
+                                const masked = val.length <= 4 ? "****" : "*".repeat(val.length - 4) + val.slice(-4);
+                                findings.push({
+                                    id: 'pii_' + piiHash(JSON.stringify([item.id, field, det.type, val, match.index])),
+                                    scanId: scanId,
+                                    fileId: item.id,
+                                    file: String(item.name || ''),
+                                    field: field,
+                                    type: det.type,
+                                    match: val,
+                                    masked,
+                                    severity: det.severity,
+                                    confidence: det.confidence,
+                                    policy: det.policy,
+                                    action: (det.severity === 'critical' || det.severity === 'high') ? 'redact' : 'retain',
+                                    status: 'pending',
+                                    resolvedAt: null,
+                                    scannedAt: Date.now()
+                                });
+                            }
                         }
-                    } catch (e) {
-                        console.error('PII Detector error for ' + det.type + ':', e);
-                        if (!diag.failedDetectors.includes(det.type)) diag.failedDetectors.push(det.type);
                     }
-                });
-            });
+                } catch (e) {
+                    console.error('PII Detector error for ' + det.type + ':', e);
+                    if (!diag.failedDetectors.includes(det.type)) diag.failedDetectors.push(det.type);
+                }
+            }
             return findings;
         }
 
@@ -163,7 +172,7 @@
         }
 
         async function runPbgcPiiScan() {
-            if (piiScanLock) return;
+            if (piiScanLock || piiApplyingRedactions) return;
             if (fileQueue.length === 0) {
                 showToast('Add documents to the queue before scanning', 'alert-circle');
                 return;
@@ -179,9 +188,10 @@
 
                 const fingerprintAtStart = currentPiiFingerprint();
                 const diag = computePiiDiag();
-                if (diag.failedDetectors && diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
                 const scanId = ++piiScanId;
                 const fresh = computePiiCorpus(diag, scanId);
+                updatePiiDiagnostics(diag);
+                if (diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
                 const persistedById = await loadPersistedPiiReviewMap();
 
@@ -342,7 +352,7 @@
                 html += `
                     <tr id="pii-row-${f.id}" data-pii-unresolved="${isBlocking ? 'true' : 'false'}" class="hover:bg-slate-900/50 transition-colors ${isBlocking ? 'border-l-2 border-amber-500/50' : ''}">
                         <td class="p-3 text-slate-300 truncate max-w-[140px]" title="${piiEsc(f.file)}">${piiEsc(f.file)}</td>
-                        <td class="p-3 text-indigo-300 font-semibold">${piiEsc(f.type)}</td>
+                        <td class="p-3 text-indigo-300 font-semibold">${piiEsc(f.type)}<span class="block text-slate-400 text-[10px]">${piiEsc(f.field || 'text')}</span></td>
                         <td class="p-3">${sevBadge}</td>
                         <td class="p-3 text-amber-200">${piiEsc(f.masked)}</td>
                         <td class="p-3">${statusPill}</td>
@@ -450,14 +460,78 @@
         }
 
         function redactReviewedText(source, findings) {
-            let text = String(source == null ? '' : source);
-            const selected = (findings || []).filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
-                .slice().sort((a,b) => String(b.match || '').length - String(a.match || '').length || String(a.id || '').localeCompare(String(b.id || '')));
-            for (const f of selected) {
-                if (!f.match || !text.includes(f.match)) throw new Error('Redaction source is stale or absent');
-                text = text.split(f.match).join(f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') + ']');
+            const text = String(source == null ? '' : source);
+            const intervals = [];
+            for (const f of findings || []) {
+                if (f.status !== 'resolved' || !['redact', 'erase'].includes(f.action)) continue;
+                const match = String(f.match || '');
+                if (!match || !text.includes(match)) throw new Error('Redaction source is stale or absent');
+                for (let at = text.indexOf(match); at !== -1; at = text.indexOf(match, at + 1)) {
+                    intervals.push({ start: at, end: at + match.length, erase: f.action === 'erase',
+                        type: String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') || 'PII' });
+                }
             }
-            return text;
+            intervals.sort((a,b) => a.start - b.start || b.end - a.end || a.type.localeCompare(b.type));
+            const union = [];
+            for (const interval of intervals) {
+                const last = union[union.length - 1];
+                if (last && interval.start <= last.end) {
+                    last.end = Math.max(last.end, interval.end);
+                    last.erase = last.erase || interval.erase;
+                } else {
+                    union.push({...interval});
+                }
+            }
+            let result = text;
+            for (const interval of union.reverse()) {
+                const replacement = interval.erase ? '[ERASED]' : '[REDACTED_' + interval.type + ']';
+                result = result.slice(0, interval.start) + replacement + result.slice(interval.end);
+            }
+            return result;
+        }
+
+        // Read and validate every stored record, then write the entire batch in one transaction.
+        // A failed read, write or explicit abort leaves all records and the review map unchanged.
+        async function commitPiiRedactions(changes) {
+            const nativeDb = await openNativeDB();
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = nativeDb.transaction([STORE_NAME, META_STORE], 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    let failure = null;
+                    const records = [];
+                    let remaining = changes.length;
+                    const abort = error => { failure = error; tx.abort(); };
+                    tx.oncomplete = () => resolve();
+                    tx.onabort = () => reject(failure || tx.error || new Error('Redaction transaction aborted'));
+                    tx.onerror = () => { /* IndexedDB automatically aborts on unhandled request errors. */ };
+                    for (const change of changes) {
+                        const req = store.get(change.item.id);
+                        req.onsuccess = () => {
+                            try {
+                                const record = req.result;
+                                if (!record) throw new Error('Redaction source is stale or absent in storage');
+                                for (const field of Object.keys(change.original)) {
+                                    const stored = record[field] == null && ['path', 'sourceFilename'].includes(field)
+                                        ? (record.name || '') : String(record[field] == null ? '' : record[field]);
+                                    const expected = change.original[field];
+                                    // Fresh records can omit a field that a restored queue defaults to name.
+                                    if (stored !== expected && !(record[field] == null && expected === '')) {
+                                        throw new Error('Redaction source is stale in storage');
+                                    }
+                                }
+                                records.push({...record, ...change.patch});
+                                if (--remaining === 0) {
+                                    records.forEach(row => store.put(row));
+                                    tx.objectStore(META_STORE).put({}, 'piiReviewMap');
+                                }
+                            } catch (error) { abort(error); }
+                        };
+                    }
+                });
+            } finally {
+                nativeDb.close();
+            }
         }
 
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
@@ -553,6 +627,7 @@
         }
 
         async function applyRedactionsToQueue() {
+            if (piiApplyingRedactions) return;
             const unresolved = getPiiUnresolved();
             if (unresolved.length > 0 && !piiExportOverride) {
                 showToast('Resolve ' + unresolved.length + ' critical/high finding(s) (or record an acknowledgment) before applying redactions', 'alert-circle');
@@ -596,17 +671,48 @@
             piiResetApplyButton();
 
             let redactedCount = 0;
-            const originals = new Map();
-            for (const item of fileQueue) {
-                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
-                if (!itemFindings.length) continue;
-                let newText = String(item.text || '');
-                originals.set(item.id, newText);
-                newText = redactReviewedText(newText, itemFindings);
-                if (newText === originals.get(item.id)) throw new Error('Redaction did not change the source text.');
-                item.text = newText;
-                await db.pages.update(item.id, { text: newText });
-                redactedCount++;
+            const changes = [];
+            piiApplyingRedactions = true;
+            try {
+                if (!piiScanIsCurrent()) throw new Error('Redaction source is stale or absent. Run the scan again.');
+                for (const id of docs) {
+                    const item = fileQueue.find(row => row.id === id);
+                    if (!item) throw new Error('Redaction source is stale or absent');
+                    const itemFindings = targets.filter(f => f.fileId === id);
+                    const original = {};
+                    const patch = {lowConfidenceWords: []};
+                    for (const field of ['text', 'name', 'path', 'sourceFilename']) {
+                        // Snapshot all fields, including those without findings, for storage validation.
+                        original[field] = String(item[field] == null ? '' : item[field]);
+                        const selected = itemFindings.filter(f => (f.field || 'text') === field);
+                        if (selected.length) patch[field] = redactReviewedText(original[field], selected);
+                    }
+                    if (itemFindings.some(f => !['text', 'name', 'path', 'sourceFilename'].includes(f.field || 'text')))
+                        throw new Error('Redaction source is stale or absent');
+                    changes.push({item, original, patch});
+                }
+                // Block export during the transaction, including any already-open ZIP confirmation.
+                piiScanState = 'not_scanned';
+                piiScanFingerprint = null;
+                showLoadingSpinner('Applying PII redactions', 'Saving all selected changes...');
+                await commitPiiRedactions(changes);
+                for (const change of changes) Object.assign(change.item, change.patch);
+                redactedCount = changes.length;
+                if (typeof activeLowConfWords !== 'undefined') activeLowConfWords = [];
+                if (typeof activeLowConfItemId !== 'undefined' && activeLowConfItemId && docs.has(activeLowConfItemId))
+                    closeLowConfWizard();
+            } catch (error) {
+                piiScanState = 'scan_failed';
+                piiScanFingerprint = null;
+                piiExportOverride = null;
+                console.error('PII redaction failed:', error);
+                showToast('PII redaction failed: ' + (error.message || error), 'alert-circle');
+                renderPiiScanState();
+                updatePiiEnforcementUI();
+                return;
+            } finally {
+                piiApplyingRedactions = false;
+                hideLoadingSpinner();
             }
 
             if (activeInspectorId) {
@@ -617,13 +723,15 @@
             }
 
             renderResultsGrid();
+            updateQueueUI();
             updateTokenEstimate();
             pbgcPiiFindings = [];
-            await clearPersistedPiiReviewMap();
             piiScanState = 'not_scanned';
             piiLastScanAt = null;
             piiExportOverride = null;
             if (redactedCount > 0) piiRedactionsApplied = true;
+            const preview = document.getElementById('jsoncPreviewArea');
+            if (preview) preview.value = '';
             refreshPiiBadge();
             renderPiiScanState();
             renderPiiStats();
@@ -689,10 +797,10 @@
             if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const rows = [
-                ['id','file','fileId','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
+                ['id','documentReference','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
             ];
             report.findings.forEach(f => {
-                rows.push([f.id, f.file, f.fileId, f.type, f.severity, f.masked, f.action, f.status, f.policy, f.resolvedAt || '', f.scannedAt || '']);
+                rows.push([f.id, f.documentReference, f.type, f.severity, f.masked, f.action, f.status, f.policy, f.resolvedAt || '', f.scannedAt || '']);
             });
             const csv = rows.map(row => row.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
             const stamp = getFormattedTimestamp();
