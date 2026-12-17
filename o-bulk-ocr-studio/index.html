@@ -82,7 +82,7 @@
                 <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
                     Offline Bulk OCR Studio 
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wider uppercase bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">100% Client-Side</span>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">v1.11.0-rc.1</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">v1.11.0-rc.2</span>
                 </h1>
                 <p class="text-xs text-slate-400">Extract, parse, and package documents into clean JSONC payloads for downstream LLMs</p>
             </div>
@@ -520,7 +520,7 @@
                         <i data-lucide="lock-keyhole" class="w-4 h-4 shrink-0 mt-0.5"></i>
                         <div class="space-y-2 min-w-0 flex-1">
                             <p class="font-semibold" id="piiGateMessage">Critical/high findings await review.</p>
-                            <p class="text-amber-200/90">Per PBGC IM 05-09 & IM 10-03, critical/high PII must be resolved (redacted, erased, or reviewed) before the corpus leaves this workspace. Encrypted ZIP export remains available.</p>
+                            <p class="text-amber-200/90">Per PBGC IM 05-09 & IM 10-03, critical/high PII must be resolved (redacted, erased, or reviewed) before the corpus leaves this workspace. All exports, including encrypted ZIP, require a current successful scan and the same review and redaction checks.</p>
                             <div id="piiGateFindings" class="flex flex-wrap gap-1.5"></div>
                         </div>
                     </div>
@@ -597,7 +597,6 @@
         </div>
     </div>
 
-    
     <!-- Password Protected ZIP Export Modal (PBGC Compliance) -->
     <div id="zipPasswordModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center hidden">
         <div class="bg-zinc-950 border border-slate-800 rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-5 ring-1 ring-white/15 flex flex-col">
@@ -940,7 +939,7 @@
                             progress: p.status === 'completed' ? 1 : 0,
                             text: p.text || '',
                             lowConfidenceWords: p.lowConfidenceWords || [],
-                            error: null,
+                            error: p.error ?? null,
                             previewUrl: blob ? URL.createObjectURL(blob) : ''
                         }});
                     updateQueueUI();
@@ -968,6 +967,7 @@
         let piiRedactionsApplied = false;
         let piiConfirmingApply = null; // { at: Date.now(), redact, erase, docs } — awaiting second click
         let piiConfirmTimer = null;
+        let piiApplyingRedactions = false;
 
         function piiHash(input) {
             let h = 5381;
@@ -978,7 +978,7 @@
         }
 
         function currentPiiFingerprint() {
-            return piiHash(JSON.stringify({detectorConfig:'pbgc-pii-detectors-v1',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||d.fileName||''),path:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))}));
+            return JSON.stringify({detectorConfig:'pbgc-pii-detectors-v3',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||''),path:String(d.path||''),sourceFilename:String(d.sourceFilename||''),relativePath:String(d.relativePath||''),type:String(d.type||''),error:String(d.error==null?'':d.error),text:String(d.text==null?'':d.text)}))});
         }
         function piiScanIsCurrent() { return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint(); }
 
@@ -1052,7 +1052,7 @@
 
         // Use string patterns compiled safely at runtime to prevent any escape sequence corruption
         const pbgcPatterns = [
-            { type: "SSN", pattern: "(?<!\\d)(?!000|666|9\\d{2})\\d{3}[- ]?\\d{2}[- ]?\\d{4}(?!\\d)", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
+            { type: "SSN", pattern: "(?:(?<!\\d)(?!000|666|9\\d{2})\\d{3}[- ]?\\d{2}[- ]?\\d{4}(?!\\d))|(?:(?<!\\d)(?!000|666|9\\d{2})\\d{3}(?:(?!00)\\d{2}(?!0000)\\d{4}|[ \\t]*([.-])[ \\t]*(?!00)\\d{2}[ \\t]*\\1[ \\t]*(?!0000)\\d{4}|[ \\t]+(?!00)\\d{2}[ \\t]+(?!0000)\\d{4})(?!\\d))", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
             { type: "EIN_OR_ROUTING", pattern: "(?<!\\d)(?:\\d{2}-\\d{7}|\\d{9})(?!\\d)", flags: "g", severity: "high", confidence: 0.7, policy: "Financial or organizational identifier" },
             { type: "BANK_ACCOUNT", pattern: "\\b(?:account|acct|bank account)[:\\s#-]*\\d{6,17}(?!\\d)", flags: "gi", severity: "critical", confidence: 0.88, policy: "Bank or payment data requiring strong safeguards" },
             { type: "PENSION_ACCOUNT", pattern: "\\b(?:participant|claim|annuity|benefit|pension)[:\\s#-]*\\d{3,12}(?!\\d)", flags: "gi", severity: "high", confidence: 0.72, policy: "Participant/benefit identifier (pension PII under IM 05-09)" },
@@ -1060,7 +1060,7 @@
             { type: "EMAIL", pattern: "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", flags: "g", severity: "medium", confidence: 0.9, policy: "Linkable identifier under PBGC privacy policy" },
             { type: "PHONE", pattern: "(?<!\\d)(?:\\+?1[-.\\s]*)?\\(?[2-9]\\d{2}\\)?[-.\\s]*\\d{3}[-.\\s]*\\d{4}(?!\\d)", flags: "g", severity: "medium", confidence: 0.85, policy: "Linkable contact identifier" },
             { type: "CREDIT_CARD", pattern: "(?<!\\d)(?:4[0-9]{12}(?:[0-9]{3})?|4[0-9]{3}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|5[1-5][0-9]{14}|5[1-5][0-9]{2}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|3[47][0-9]{13})(?!\\d)", flags: "g", severity: "critical", confidence: 0.9, policy: "Financial account data" },
-            { type: "DOB", pattern: "\\b(?:DOB|date of birth|birth date)[:\\s-]*(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}(?!\\d)", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
+            { type: "DOB", pattern: "(?:\\b(?:DOB|date of birth|birth date)[:\\s-]*(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}(?!\\d))|(?:\\b(?:DOB|date of birth|birth date|born(?: on)?)[:\\s-]*(?:(?:0?[1-9]|1[0-2])([/-])(?:0?[1-9]|[12]\\d|3[01])\\1(?:19|20)\\d{2}|(?:19|20)\\d{2}([/-])(?:0?[1-9]|1[0-2])\\2(?:0?[1-9]|[12]\\d|3[01]))(?!\\d))", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
             { type: "AWS_KEY", pattern: "\\bAKIA[0-9A-Z]{16}\\b", flags: "g", severity: "critical", confidence: 0.98, policy: "Credential or technical secret" }
         ];
 
@@ -1078,41 +1078,49 @@
         // Note: `diag` is already fully computed by computePiiDiag(); do NOT re-tally it here.
         function computePiiCorpus(diag, scanId) {
             const findings = [];
-            fileQueue.forEach(item => {
-                if (!item.text) return;
-                pbgcPatterns.forEach(det => {
-                    try {
-                        const rx = new RegExp(det.pattern, det.flags);
-                        let match;
-                        const seenVals = new Set();
-                        while ((match = rx.exec(item.text)) !== null) {
-                            const val = match[0];
-                            if (!val || seenVals.has(val)) continue;
-                            seenVals.add(val);
-                            const masked = val.length <= 4 ? "****" : "*".repeat(val.length - 4) + val.slice(-4);
-                            findings.push({
-                                id: 'pii_' + piiHash(item.id + '|' + det.type + '|' + val + '|' + match.index),
-                                scanId: scanId,
-                                fileId: item.id,
-                                file: item.name,
-                                type: det.type,
-                                match: val,
-                                masked,
-                                severity: det.severity,
-                                confidence: det.confidence,
-                                policy: det.policy,
-                                action: (det.severity === 'critical' || det.severity === 'high') ? 'redact' : 'retain',
-                                status: 'pending',
-                                resolvedAt: null,
-                                scannedAt: Date.now()
-                            });
+            const fields = ['text', 'name', 'path', 'sourceFilename', 'error', 'type'];
+            for (const det of pbgcPatterns) {
+                try {
+                    const rx = new RegExp(det.pattern, det.flags);
+                    if (!rx.global) throw new Error('Detector must use the global flag');
+                    for (const item of fileQueue) {
+                        for (const field of fields) {
+                            const source = String(item[field] == null ? '' : item[field]);
+                            if (!source) continue;
+                            rx.lastIndex = 0;
+                            const seenVals = new Set();
+                            let match;
+                            while ((match = rx.exec(source)) !== null) {
+                                const val = match[0];
+                                if (!val) { rx.lastIndex++; continue; }
+                                if (seenVals.has(val)) continue;
+                                seenVals.add(val);
+                                const masked = val.length <= 4 ? "****" : "*".repeat(val.length - 4) + val.slice(-4);
+                                findings.push({
+                                    id: 'pii_' + piiHash(JSON.stringify([item.id, field, det.type, val, match.index])),
+                                    scanId: scanId,
+                                    fileId: item.id,
+                                    file: String(item.name || ''),
+                                    field: field,
+                                    type: det.type,
+                                    match: val,
+                                    masked,
+                                    severity: det.severity,
+                                    confidence: det.confidence,
+                                    policy: det.policy,
+                                    action: (det.severity === 'critical' || det.severity === 'high') ? 'redact' : 'retain',
+                                    status: 'pending',
+                                    resolvedAt: null,
+                                    scannedAt: Date.now()
+                                });
+                            }
                         }
-                    } catch (e) {
-                        console.error('PII Detector error for ' + det.type + ':', e);
-                        if (!diag.failedDetectors.includes(det.type)) diag.failedDetectors.push(det.type);
                     }
-                });
-            });
+                } catch (e) {
+                    console.error('PII Detector error for ' + det.type + ':', e);
+                    if (!diag.failedDetectors.includes(det.type)) diag.failedDetectors.push(det.type);
+                }
+            }
             return findings;
         }
 
@@ -1122,7 +1130,7 @@
         }
 
         async function runPbgcPiiScan() {
-            if (piiScanLock) return;
+            if (piiScanLock || piiApplyingRedactions) return;
             if (fileQueue.length === 0) {
                 showToast('Add documents to the queue before scanning', 'alert-circle');
                 return;
@@ -1138,9 +1146,10 @@
 
                 const fingerprintAtStart = currentPiiFingerprint();
                 const diag = computePiiDiag();
-                if (diag.failedDetectors && diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
                 const scanId = ++piiScanId;
                 const fresh = computePiiCorpus(diag, scanId);
+                updatePiiDiagnostics(diag);
+                if (diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
                 const persistedById = await loadPersistedPiiReviewMap();
 
@@ -1294,19 +1303,19 @@
             rows.forEach(f => {
                 const isBlocking = f.status !== 'resolved' && (f.severity === 'critical' || f.severity === 'high');
                 const sevClass = f.severity === 'critical' ? 'text-red-400 font-bold' : (f.severity === 'high' ? 'text-amber-400 font-semibold' : 'text-slate-400');
-                const sevBadge = '<span class="' + sevClass + '">' + f.severity.toUpperCase() + '</span>';
+                const sevBadge = '<span class="' + sevClass + '">' + piiEsc(f.severity.toUpperCase()) + '</span>';
                 const statusPill = f.status === 'resolved'
                     ? '<span class="inline-flex items-center gap-1 text-emerald-300"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Resolved</span>'
                     : '<span class="inline-flex items-center gap-1 text-sky-300"><span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>Pending</span>';
                 html += `
-                    <tr id="pii-row-${f.id}" data-pii-unresolved="${isBlocking ? 'true' : 'false'}" class="hover:bg-slate-900/50 transition-colors ${isBlocking ? 'border-l-2 border-amber-500/50' : ''}">
+                    <tr id="pii-row-${piiEsc(f.id)}" data-pii-unresolved="${isBlocking ? 'true' : 'false'}" class="hover:bg-slate-900/50 transition-colors ${isBlocking ? 'border-l-2 border-amber-500/50' : ''}">
                         <td class="p-3 text-slate-300 truncate max-w-[140px]" title="${piiEsc(f.file)}">${piiEsc(f.file)}</td>
-                        <td class="p-3 text-indigo-300 font-semibold">${piiEsc(f.type)}</td>
+                        <td class="p-3 text-indigo-300 font-semibold">${piiEsc(f.type)}<span class="block text-slate-400 text-[10px]">${piiEsc(f.field || 'text')}</span></td>
                         <td class="p-3">${sevBadge}</td>
                         <td class="p-3 text-amber-200">${piiEsc(f.masked)}</td>
                         <td class="p-3">${statusPill}</td>
                         <td class="p-3">
-                            <select onchange="updateFindingAction('${f.id}', this.value)" aria-label="Action for ${piiEsc(f.type)} finding" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200">
+                            <select data-pii-action aria-label="Action for ${piiEsc(f.type)} finding" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200">
                                 <option value="redact" ${f.action === 'redact' ? 'selected' : ''}>Redact</option>
                                 <option value="erase" ${f.action === 'erase' ? 'selected' : ''}>Erase</option>
                                 <option value="retain" ${f.action === 'retain' ? 'selected' : ''}>Retain (reviewed)</option>
@@ -1321,6 +1330,9 @@
                 html = '<tr><td colspan="7" class="p-8 text-center text-slate-500 italic font-sans">No findings match the current filter.</td></tr>';
             }
             tbody.innerHTML = html;
+            tbody.querySelectorAll('[data-pii-action]').forEach((select, index) => {
+                select.addEventListener('change', () => updateFindingAction(rows[index].id, select.value));
+            });
         }
 
         async function piiBulkResolve() {
@@ -1409,20 +1421,93 @@
         }
 
         function redactReviewedText(source, findings) {
-            let text = String(source == null ? '' : source);
-            const selected = (findings || []).filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
-                .slice().sort((a,b) => String(b.match || '').length - String(a.match || '').length || String(a.id || '').localeCompare(String(b.id || '')));
-            for (const f of selected) {
-                if (!f.match || !text.includes(f.match)) throw new Error('Redaction source is stale or absent');
-                text = text.split(f.match).join(f.action === 'erase' ? '[ERASED]' : '[REDACTED_' + String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') + ']');
+            const text = String(source == null ? '' : source);
+            const intervals = [];
+            for (const f of findings || []) {
+                if (f.status !== 'resolved' || !['redact', 'erase'].includes(f.action)) continue;
+                const match = String(f.match || '');
+                if (!match || !text.includes(match)) throw new Error('Redaction source is stale or absent');
+                for (let at = text.indexOf(match); at !== -1; at = text.indexOf(match, at + 1)) {
+                    intervals.push({ start: at, end: at + match.length, erase: f.action === 'erase',
+                        type: String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') || 'PII' });
+                }
             }
-            return text;
+            intervals.sort((a,b) => a.start - b.start || b.end - a.end || a.type.localeCompare(b.type));
+            const union = [];
+            for (const interval of intervals) {
+                const last = union[union.length - 1];
+                if (last && interval.start <= last.end) {
+                    last.end = Math.max(last.end, interval.end);
+                    last.erase = last.erase || interval.erase;
+                } else {
+                    union.push({...interval});
+                }
+            }
+            let result = text;
+            for (const interval of union.reverse()) {
+                const replacement = interval.erase ? '[ERASED]' : '[REDACTED_' + interval.type + ']';
+                result = result.slice(0, interval.start) + replacement + result.slice(interval.end);
+            }
+            return result;
+        }
+
+        // Memory is authoritative for scanned fields. Missing storage is allowed, but
+        // a failed write aborts the whole transaction and leaves memory unchanged.
+        async function commitPiiRedactions(changes) {
+            let nativeDb;
+            try {
+                nativeDb = await openNativeDB();
+            } catch (error) {
+                console.warn('PII storage unavailable:', error);
+                return {notUpdated: changes.length};
+            }
+            if (!nativeDb) return {notUpdated: changes.length};
+            let notUpdated = 0;
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = nativeDb.transaction([STORE_NAME, META_STORE], 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    let failure = null;
+                    const records = [];
+                    let remaining = changes.length;
+                    const abort = error => { failure = error; tx.abort(); };
+                    tx.oncomplete = () => resolve();
+                    tx.onabort = () => reject(failure || tx.error || new Error('Redaction transaction aborted'));
+                    tx.onerror = () => { /* IndexedDB automatically aborts on unhandled request errors. */ };
+                    for (const change of changes) {
+                        const req = store.get(change.item.id);
+                        req.onsuccess = () => {
+                            try {
+                                const record = req.result;
+                                if (record) {
+                                    // Replace all scanned fields from memory, including fields with no finding.
+                                    records.push({...record, ...change.original, ...change.patch});
+                                } else {
+                                    notUpdated++;
+                                }
+                                if (--remaining === 0) {
+                                    records.forEach(row => store.put(row));
+                                    tx.objectStore(META_STORE).put({}, 'piiReviewMap');
+                                }
+                            } catch (error) { abort(error); }
+                        };
+                    }
+                });
+                return {notUpdated};
+            } finally {
+                nativeDb.close();
+            }
         }
 
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
         function piiExportGuard() {
             if (piiExportBlocked()) {
-                showToast('Export blocked — ' + getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.', 'alert-circle');
+                const reason = !piiScanIsCurrent()
+                    ? 'Run a successful PII scan for the current corpus before export.'
+                    : pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved')
+                        ? 'Apply the selected redactions, then run the scan again.'
+                        : getPiiUnresolved().length + ' critical/high PII finding(s) await review. Resolve them in the PBGC PII Detector or record an acknowledgment.';
+                showToast('Export blocked — ' + reason, 'alert-circle');
                 return false;
             }
             return true;
@@ -1452,7 +1537,14 @@
                 gate.classList.remove('hidden');
                 piiSet('piiGateMessage', unresolved.length + ' critical/high finding(s) await review — plaintext export and redaction are blocked.');
                 if (gateFindings) {
-                    gateFindings.innerHTML = unresolved.map(f => `<button type="button" onclick="piiHighlightFindingRow('${f.id}')" class="px-2 py-1 rounded-md bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/35 text-amber-100 text-[10px] font-mono cursor-pointer">${piiEsc(f.type)} · ${piiEsc(f.masked)}</button>`).join('');
+                    gateFindings.replaceChildren(...unresolved.map(f => {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'px-2 py-1 rounded-md bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/35 text-amber-100 text-[10px] font-mono cursor-pointer';
+                        button.textContent = f.type + ' · ' + f.masked;
+                        button.addEventListener('click', () => piiHighlightFindingRow(f.id));
+                        return button;
+                    }));
                 }
                 const chk = document.getElementById('piiGateOverrideChk');
                 const btn = document.getElementById('piiGateOverrideBtn');
@@ -1467,7 +1559,7 @@
                 }
             } else {
                 gate.classList.add('hidden');
-                if (gateFindings) gateFindings.innerHTML = '';
+                if (gateFindings) gateFindings.replaceChildren();
             }
         }
 
@@ -1507,6 +1599,7 @@
         }
 
         async function applyRedactionsToQueue() {
+            if (piiApplyingRedactions) return;
             const unresolved = getPiiUnresolved();
             if (unresolved.length > 0 && !piiExportOverride) {
                 showToast('Resolve ' + unresolved.length + ' critical/high finding(s) (or record an acknowledgment) before applying redactions', 'alert-circle');
@@ -1550,17 +1643,50 @@
             piiResetApplyButton();
 
             let redactedCount = 0;
-            const originals = new Map();
-            for (const item of fileQueue) {
-                const itemFindings = pbgcPiiFindings.filter(f => f.fileId === item.id && f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
-                if (!itemFindings.length) continue;
-                let newText = String(item.text || '');
-                originals.set(item.id, newText);
-                newText = redactReviewedText(newText, itemFindings);
-                if (newText === originals.get(item.id)) throw new Error('Redaction did not change the source text.');
-                item.text = newText;
-                await db.pages.update(item.id, { text: newText });
-                redactedCount++;
+            let notUpdated = 0;
+            const changes = [];
+            piiApplyingRedactions = true;
+            try {
+                if (!piiScanIsCurrent()) throw new Error('Redaction source is stale or absent. Run the scan again.');
+                for (const id of docs) {
+                    const item = fileQueue.find(row => row.id === id);
+                    if (!item) throw new Error('Redaction source is stale or absent');
+                    const itemFindings = targets.filter(f => f.fileId === id);
+                    const original = {};
+                    const patch = {lowConfidenceWords: []};
+                    for (const field of ['text', 'name', 'path', 'sourceFilename', 'error', 'type']) {
+                        // Snapshot all scanned fields, including those without findings, for the atomic write.
+                        original[field] = String(item[field] == null ? '' : item[field]);
+                        const selected = itemFindings.filter(f => (f.field || 'text') === field);
+                        if (selected.length) patch[field] = redactReviewedText(original[field], selected);
+                    }
+                    if (itemFindings.some(f => !['text', 'name', 'path', 'sourceFilename', 'error', 'type'].includes(f.field || 'text')))
+                        throw new Error('Redaction source is stale or absent');
+                    changes.push({item, original, patch});
+                }
+                // Block export during the transaction, including any already-open ZIP confirmation.
+                piiScanState = 'not_scanned';
+                piiScanFingerprint = null;
+                showLoadingSpinner('Applying PII redactions', 'Saving all selected changes...');
+                const storageResult = await commitPiiRedactions(changes);
+                notUpdated = storageResult?.notUpdated || 0;
+                for (const change of changes) Object.assign(change.item, change.patch);
+                redactedCount = changes.length;
+                if (typeof activeLowConfWords !== 'undefined') activeLowConfWords = [];
+                if (typeof activeLowConfItemId !== 'undefined' && activeLowConfItemId && docs.has(activeLowConfItemId))
+                    closeLowConfWizard();
+            } catch (error) {
+                piiScanState = 'scan_failed';
+                piiScanFingerprint = null;
+                piiExportOverride = null;
+                console.error('PII redaction failed:', error);
+                showToast('PII redaction failed: ' + (error.message || error), 'alert-circle');
+                renderPiiScanState();
+                updatePiiEnforcementUI();
+                return;
+            } finally {
+                piiApplyingRedactions = false;
+                hideLoadingSpinner();
             }
 
             if (activeInspectorId) {
@@ -1571,20 +1697,23 @@
             }
 
             renderResultsGrid();
+            updateQueueUI();
             updateTokenEstimate();
             pbgcPiiFindings = [];
-            await clearPersistedPiiReviewMap();
             piiScanState = 'not_scanned';
             piiLastScanAt = null;
             piiExportOverride = null;
             if (redactedCount > 0) piiRedactionsApplied = true;
+            const preview = document.getElementById('jsoncPreviewArea');
+            if (preview) preview.value = '';
             refreshPiiBadge();
             renderPiiScanState();
             renderPiiStats();
             renderPiiFindingsTable(null);
             updatePiiEnforcementUI();
             toggleModal('pbgcPiiModal', false);
-            showToast('Applied PBGC PII redactions across ' + redactedCount + ' document(s) — re-run the scan to confirm the corpus is clear', 'shield-check');
+            showToast('Applied PBGC PII redactions across ' + redactedCount + ' document(s) — re-run the scan to confirm the corpus is clear' +
+                (notUpdated ? '. Warning: the stored copy was not updated for ' + notUpdated + ' document(s). Changes are in memory only for those documents.' : ''), notUpdated ? 'alert-circle' : 'shield-check');
         }
 
         function piiResetApplyButton() {
@@ -1643,10 +1772,10 @@
             if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const rows = [
-                ['id','file','fileId','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
+                ['id','documentReference','type','severity','masked','action','status','policy','resolvedAt','scannedAt']
             ];
             report.findings.forEach(f => {
-                rows.push([f.id, f.file, f.fileId, f.type, f.severity, f.masked, f.action, f.status, f.policy, f.resolvedAt || '', f.scannedAt || '']);
+                rows.push([f.id, f.documentReference, f.type, f.severity, f.masked, f.action, f.status, f.policy, f.resolvedAt || '', f.scannedAt || '']);
             });
             const csv = rows.map(row => row.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
             const stamp = getFormattedTimestamp();
@@ -2168,7 +2297,7 @@
                         progress: p.status === 'completed' ? 1 : 0,
                         text: p.text || '',
                         lowConfidenceWords: p.lowConfidenceWords || [],
-                        error: null,
+                        error: p.error ?? null,
 previewUrl
                     }});
                 updateQueueUI();
@@ -2210,7 +2339,7 @@ previewUrl
                         </div>
                         <div>
                             <h4 class="text-sm font-bold text-white tracking-tight">IndexedDB Session Restored Successfully!</h4>
-                            <p class="text-xs text-emerald-300/90 mt-0.5">Loaded <strong>${total} items</strong> (${completed} completed). You can inspect contents, review low-confidence words, or preview/export JSONC immediately.</p>
+                            <p class="text-xs text-emerald-300/90 mt-0.5">Loaded <strong>${Number(total)} items</strong> (${Number(completed)} completed). You can inspect contents, review low-confidence words, or preview/export JSONC immediately.</p>
                         </div>
                     </div>
                     <div class="flex items-center space-x-3">
@@ -2287,12 +2416,12 @@ previewUrl
                 else if (item.status === 'error') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold text-red-400 bg-red-500/10 border border-red-500/20">Error</span>';
 
                 html += `
-                    <div onclick="inspectFile('${item.id}')" class="p-3 rounded-2xl hover:bg-zinc-900 cursor-pointer transition-all flex items-center space-x-3 group ${activeInspectorId === item.id ? 'bg-zinc-900 border border-indigo-500/50 shadow-md' : 'border border-transparent'}">
+                    <div data-document-card class="p-3 rounded-2xl hover:bg-zinc-900 cursor-pointer transition-all flex items-center space-x-3 group ${activeInspectorId === item.id ? 'bg-zinc-900 border border-indigo-500/50 shadow-md' : 'border border-transparent'}">
                         <div class="w-10 h-10 rounded-xl bg-black border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-                            <img src="${item.previewUrl}" class="w-full h-full object-cover">
+                            <img data-document-preview class="w-full h-full object-cover">
                         </div>
                         <div class="flex-1 min-w-0">
-                            <h4 class="text-xs font-semibold text-slate-200 truncate group-hover:text-indigo-300 transition-colors">${item.name}</h4>
+                            <h4 class="text-xs font-semibold text-slate-200 truncate group-hover:text-indigo-300 transition-colors">${escapeHtml(item.name)}</h4>
                             <p class="text-[10px] text-slate-400 truncate mt-0.5">${formatBytes(item.size)}</p>
                         </div>
                         <div class="shrink-0">
@@ -2302,6 +2431,7 @@ previewUrl
                 `;
             });
             listEl.innerHTML = html;
+            bindDocumentCards(listEl, fileQueue);
             refreshIcons();
         }
 
@@ -2558,14 +2688,20 @@ previewUrl
         
         function highlightMatches(text, regex) {
             if (!text) return '<span class="text-slate-600 italic">No text extracted yet...</span>';
-            const escaped = escapeHtml(text);
-            if (!regex) return escaped;
+            const raw = String(text);
+            if (!regex) return escapeHtml(raw);
             try {
-                let flags = regex.flags.includes('g') ? regex.flags : regex.flags + 'g';
-                let gRegex = new RegExp(regex.source, flags);
-                return escaped.replace(gRegex, match => `<mark class="bg-amber-500/40 text-amber-200 font-bold rounded px-1 py-0.5 border border-amber-500/50">${match}</mark>`);
+                const flags = regex.flags.includes('g') ? regex.flags : regex.flags + 'g';
+                const gRegex = new RegExp(regex.source, flags);
+                let html = '', offset = 0;
+                for (const match of raw.matchAll(gRegex)) {
+                    html += escapeHtml(raw.slice(offset, match.index));
+                    html += '<mark class="bg-amber-500/40 text-amber-200 font-bold rounded px-1 py-0.5 border border-amber-500/50">' + escapeHtml(match[0]) + '</mark>';
+                    offset = match.index + match[0].length;
+                }
+                return html + escapeHtml(raw.slice(offset));
             } catch(e) {
-                return escaped;
+                return escapeHtml(raw);
             }
         }
 
@@ -2599,13 +2735,10 @@ previewUrl
             document.getElementById('resultsCount').textContent = `Showing ${filteredQueue.length} of ${fileQueue.length} items`;
 
             const existingBanner = document.getElementById('dbLoadedBanner');
-            let bannerOuterHtml = '';
-            if (existingBanner) {
-                bannerOuterHtml = existingBanner.outerHTML;
-            }
+            if (existingBanner) existingBanner.remove();
 
             if (fileQueue.length === 0) {
-                container.innerHTML = bannerOuterHtml + `
+                container.innerHTML = `
                     <div class="col-span-full flex flex-col items-center justify-center py-28 text-slate-600">
                         <div class="w-16 h-16 rounded-3xl bg-zinc-950 border border-slate-800 flex items-center justify-center mb-4 text-slate-600 shadow-inner">
                             <i data-lucide="file-search" class="w-8 h-8"></i>
@@ -2614,12 +2747,13 @@ previewUrl
                         <p class="text-xs text-slate-500 mt-1 max-w-sm text-center">Add images, PDFs, CSV, Excel (.xlsx), Text, or Markdown files to the queue and extract structured data instantly.</p>
                     </div>
                 `;
+                if (existingBanner) container.prepend(existingBanner);
                 refreshIcons();
                 return;
             }
 
             if (filteredQueue.length === 0) {
-                container.innerHTML = bannerOuterHtml + `
+                container.innerHTML = `
                     <div class="col-span-full flex flex-col items-center justify-center py-28 text-slate-600">
                         <div class="w-16 h-16 rounded-3xl bg-zinc-950 border border-slate-800 flex items-center justify-center mb-4 text-slate-600 shadow-inner">
                             <i data-lucide="search-x" class="w-8 h-8"></i>
@@ -2628,11 +2762,12 @@ previewUrl
                         <p class="text-xs text-slate-500 mt-1">${searchError ? 'Check your RegEx pattern brackets and escape sequences' : 'Try adjusting your search query or RegEx pattern'}</p>
                     </div>
                 `;
+                if (existingBanner) container.prepend(existingBanner);
                 refreshIcons();
                 return;
             }
 
-            let html = bannerOuterHtml;
+            let html = '';
             filteredQueue.forEach(item => {
                 let statusBadge = '';
                 if (item.status === 'pending') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-400 bg-slate-800">Pending</span>';
@@ -2641,17 +2776,17 @@ previewUrl
                 else if (item.status === 'error') statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-red-400 bg-red-500/10 border border-red-500/30">Error</span>';
 
                 const displayText = highlightMatches(item.text, regex);
-                const lowConfCount = item.lowConfidenceWords ? item.lowConfidenceWords.length : 0;
+                const lowConfCount = Array.isArray(item.lowConfidenceWords) ? item.lowConfidenceWords.length : 0;
 
                 html += `
-                    <div onclick="inspectFile('${item.id}')" class="bg-zinc-950 border ${activeInspectorId === item.id ? 'border-indigo-500 shadow-xl shadow-indigo-500/10 ring-1 ring-indigo-500/30' : 'border-slate-800 hover:border-slate-700'} rounded-3xl p-5 flex flex-col transition-all cursor-pointer group shadow-md">
+                    <div data-document-card class="bg-zinc-950 border ${activeInspectorId === item.id ? 'border-indigo-500 shadow-xl shadow-indigo-500/10 ring-1 ring-indigo-500/30' : 'border-slate-800 hover:border-slate-700'} rounded-3xl p-5 flex flex-col transition-all cursor-pointer group shadow-md">
                         <div class="flex items-center justify-between mb-3.5">
                             <div class="flex items-center space-x-3 min-w-0">
                                 <div class="w-10 h-10 rounded-2xl bg-black border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-                                    <img src="${item.previewUrl}" class="w-full h-full object-cover">
+                                    <img data-document-preview class="w-full h-full object-cover">
                                 </div>
                                 <div class="min-w-0">
-                                    <h4 class="text-xs font-bold text-slate-200 truncate group-hover:text-indigo-300 transition-colors">${item.name}</h4>
+                                    <h4 class="text-xs font-bold text-slate-200 truncate group-hover:text-indigo-300 transition-colors">${escapeHtml(item.name)}</h4>
                                     <p class="text-[10px] text-slate-400 mt-0.5 font-mono">${formatBytes(item.size)}</p>
                                 </div>
                             </div>
@@ -2670,6 +2805,8 @@ previewUrl
             });
 
             container.innerHTML = html;
+            bindDocumentCards(container, filteredQueue);
+            if (existingBanner) container.prepend(existingBanner);
             refreshIcons();
         }
 
@@ -2685,7 +2822,26 @@ previewUrl
                 '"': '&quot;',
                 "'": '&#039;'
             };
-            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+            return String(text ?? '').replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+
+        // Preview URLs are generated locally from file blobs, never from document text.
+        function safePreviewUrl(url) {
+            return typeof url === 'string' && url.startsWith('blob:') ? url : '';
+        }
+
+        function setDocumentPreview(img, url) {
+            const safe = safePreviewUrl(url);
+            if (safe) img.src = safe;
+            else img.removeAttribute('src');
+        }
+
+        function bindDocumentCards(container, items) {
+            container.querySelectorAll('[data-document-card]').forEach((card, index) => {
+                const item = items[index];
+                card.addEventListener('click', () => inspectFile(item.id));
+                setDocumentPreview(card.querySelector('[data-document-preview]'), item.previewUrl);
+            });
         }
 
         // Inspector Panel Actions
@@ -2696,7 +2852,7 @@ previewUrl
 
             document.getElementById('inspectorPanel').classList.remove('hidden');
             document.getElementById('inspectorTitle').textContent = item.name;
-            document.getElementById('inspectorImage').src = item.previewUrl;
+            setDocumentPreview(document.getElementById('inspectorImage'), item.previewUrl);
             document.getElementById('inspectorMetaSize').textContent = `${formatBytes(item.size)}`;
             document.getElementById('inspectorTextarea').value = item.text || '';
 
@@ -2788,7 +2944,7 @@ previewUrl
         function renderLowConfSnippetCrop(item, wordObj) {
             const canvas = document.getElementById('lowConfCropCanvas');
             const fallbackText = document.getElementById('lowConfFallbackCropText');
-            if (!item || !item.previewUrl) {
+            if (!item || !safePreviewUrl(item.previewUrl)) {
                 if (canvas) canvas.classList.add('hidden');
                 if (fallbackText) {
                     fallbackText.classList.remove('hidden');
@@ -2831,7 +2987,7 @@ previewUrl
                     fallbackText.textContent = wordObj.text;
                 }
             };
-            img.src = item.previewUrl;
+            img.src = safePreviewUrl(item.previewUrl);
         }
 
         function acceptLowConfWord() {
@@ -2917,7 +3073,10 @@ previewUrl
 
         function copyInspectorText() {
             if (!piiExportGuard()) return;
+            const item = fileQueue.find(f => f.id === activeInspectorId);
+            if (!item) return;
             const textarea = document.getElementById('inspectorTextarea');
+            textarea.value = item.text || '';
             textarea.select();
             navigator.clipboard.writeText(textarea.value);
             showToast('Extracted text copied to clipboard', 'copy');
@@ -2958,6 +3117,7 @@ previewUrl
         }
 
         async function confirmAndGenerateProtectedZip() {
+            if (!piiExportGuard()) return;
             const password = document.getElementById('zipPasswordInput').value.trim();
             const unresolved = getPiiUnresolved();
             if (unresolved.length > 0 && !password) {
@@ -2968,7 +3128,8 @@ previewUrl
             }
             toggleModal('zipPasswordModal', false);
 
-            const completedItems = fileQueue.filter(f => f.status === 'completed');
+            const completedItems = fileQueue.filter(f => f.status === 'completed').map(f => ({text: f.text || ''}));
+            const exportFingerprint = currentPiiFingerprint();
             if (completedItems.length === 0) return;
             if (typeof zip === 'undefined' || !zip.ZipWriter || !zip.BlobWriter || !zip.TextReader) {
                 showToast('ZIP encryption library failed to load', 'alert-circle');
@@ -2994,6 +3155,7 @@ previewUrl
                 await writer.add(`${folderName}/_merged_all_documents.txt`, new zip.TextReader(mergedContent), entryOptions);
 
                 const content = await writer.close();
+                if (exportFingerprint !== currentPiiFingerprint() || !piiExportGuard()) return;
                 const url = URL.createObjectURL(content);
                 const a = document.createElement('a');
                 a.href = url;
@@ -3056,7 +3218,7 @@ previewUrl
                 type: f.type,
                 status: f.status,
                 text: f.text || '',
-                lowConfidenceWords: f.lowConfidenceWords || [],
+                lowConfidenceWordsCount: (f.lowConfidenceWords || []).length,
                 error: f.error || null
             }));
 
@@ -3106,7 +3268,7 @@ previewUrl
             jsonc += `  // ====================================================================\n\n`;
             jsonc += `  "metadata": {\n`;
             jsonc += `    "app": "Offline Bulk OCR Studio",\n`;
-            jsonc += `    "version": "v1.11.0-rc.1",\n`;
+            jsonc += `    "version": "v1.11.0-rc.2",\n`;
             jsonc += `    "exportTimestamp": "${new Date().toISOString()}",\n`;
             jsonc += `    "totalItems": ${completedItems.length},\n`;
             jsonc += `    "completedItems": ${completedItems.length},\n`;
@@ -3164,6 +3326,7 @@ previewUrl
         function copyJsoncPreview() {
             if (!piiExportGuard()) return;
             const area = document.getElementById('jsoncPreviewArea');
+            area.value = generateJsoncString();
             area.select();
             navigator.clipboard.writeText(area.value);
             showToast('JSONC copied to clipboard', 'copy');

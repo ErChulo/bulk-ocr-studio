@@ -11,7 +11,11 @@ test('application AES-256 ZIP preserves duplicate, Unicode and empty docs withou
   {id:'zip-4',name:'empty.txt',path:'d/empty.txt',type:'text/plain',text:'',status:'completed',size:0}
  ];
  await page.evaluate(async docs=>{fileQueue=docs;for(const d of docs)await db.pages.put({...d});await runPbgcPiiScan();},docs);
- await expect.poll(()=>page.evaluate(()=>piiScanState)).toBe('done');expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
+ await expect.poll(()=>page.evaluate(()=>piiScanState)).toBe('done');
+ // Filenames and paths now participate in the PII gate. Resolve and apply these findings first.
+ expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+ await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings]) await updateFindingAction(f.id,'redact');await applyRedactionsToQueue();await applyRedactionsToQueue();await runPbgcPiiScan();});
+ expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
  await page.evaluate(()=>exportAllAsZip());await page.locator('#zipPasswordInput').fill('Synthetic-Test-Password-93!');
  const download=page.waitForEvent('download');await page.evaluate(()=>confirmAndGenerateProtectedZip());const file=await download;await file.saveAs(path.resolve('test-results/synthetic-aes.zip'));
  expect(requests).toEqual([]);

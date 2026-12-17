@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
+
+Code evidence: `0e09db09ca0dc7223bcae1c5e54392e69fbbe499`; [release regression run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159), [PII sync run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008168).
+
+- D1: Union selected redaction intervals, give erase precedence, and stage changes before an atomic transaction. Show errors and preserve stale-source checks.
+- D2: Reject a scan if a detector fails.
+- D3: Export only the low-confidence word count; clear affected word lists from memory and stored records after redaction.
+- D4: Add dotted and spaced SSNs, contextual birth dates, and ISO DOBs.
+- D5: Scan and redact names, paths, and source filenames; bind these fields to the scan fingerprint.
+- D6: Use documentReference in PII report CSV.
+- D7: Describe and enforce the same gate for encrypted ZIP export, including confirmation.
+- R1: Keep every 5203180 detector pattern and flag; add new forms as alternatives. Freeze the baseline and test separator combinations.
+- R2: Allow memory-only redaction when storage is unavailable or a record is absent, with a warning. Update stale stored records from scanned memory. Roll back the whole batch on write errors. Require a new scan after reload.
+- L1: Add source-backed third-party notices for Tesseract worker dependencies and native libraries, Mammoth, PDF.js, SheetJS, zip.js and Tailwind. Correct the Tailwind CDN version to 3.4.17. Verify the notice index and archive notice bytes, including missing/corrupt-notice negative tests. At `988368a`, G14 failed the previous criterion: one confirmed bundled component lacks a full upstream notice; other provenance gaps remain. No application code changed.
+- RC packaging (2026-12-17): identify the office-testing candidate in both READMEs and badges. The owner authorized tagging and publishing a GitHub prerelease with the verified offline ZIP after CI passes; no merge or stable release.
+- Owner decision (2026-12-17): G14 now passes only against the revised office-testing criterion: the package includes all notices that the exact upstream packages or source tags supply, and each known gap is listed. All 15 bounded gates pass. Known gaps remain: dingbat-to-unicode@1.0.1, dlv@1.1.3, eastasianwidth@0.2.0, and incomplete CDN and native/WASM component proof. No legal review, no formal PBGC approval; the independent application audit was not a full security review. At that stage, no merge, tag or release was authorized.
+- X1: Display hostile document names and other untrusted values as literal text. Remove dynamic inline handlers, restrict preview URLs to local blobs, retain stored error text, and preserve the original data in exports. Add browser checks before and after reload. See repository file `X1_SINK_AUDIT.md`.
+- Export self-check: scan diagnostic text and MIME-type metadata; derive clipboard content from the current scanned corpus and snapshot ZIP inputs before asynchronous generation.
+
+
+## Unreleased — PII synchronization repair
+
+- Use one shared source for the PII engine and modal; embed both blocks in each edition at build time.
+- Remove duplicate fingerprint functions from the CDN edition. Preserve the existing scan, detector, review and redaction logic.
+- Explain whether export requires a current scan, applied redactions or review.
+- Reject drift from the shared source in unit tests and before building the offline archive. Keep the strict edition-to-edition CI check.
+- The repair requires a new independent audit; no release tag is created by this change.
+
 ## v1.11.0-rc.1 — Offline RC recovery
 
 - Added independent CI jobs for deterministic distribution verification, functional browser regression, actual-engine English/Spanish OCR benchmark, and independent AES-256 ZIP extraction.

@@ -9,7 +9,7 @@ for (const path of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']) {
  const f=ctx.redactReviewedText;
  assert.equal(f('ID 123-45-6789 ID 123-45-6789',[{status:'pending',action:'redact',match:'123-45-6789'}]),'ID 123-45-6789 ID 123-45-6789');
  assert.equal(f('ID 123-45-6789 ID 123-45-6789',[{status:'resolved',action:'redact',match:'123-45-6789',type:'ID'}]),'ID [REDACTED_ID] ID [REDACTED_ID]');
- assert.throws(()=>f('abcdef',[{status:'resolved',action:'erase',match:'bc',type:'ID'},{status:'resolved',action:'redact',match:'abcd',type:'ID'}]),/stale/);
+ assert.equal(f('abcdef',[{status:'resolved',action:'erase',match:'bc',type:'ID'},{status:'resolved',action:'redact',match:'abcd',type:'ID'}]),'[ERASED]ef'); // Overlap is a valid interval union, not stale.
  assert.throws(()=>f('safe text',[{status:'resolved',action:'redact',match:'secret',type:'ID'}]),/stale/);
  console.log(`PASS ${path}: review-only, repeated, overlap, stale-source redaction cases`);
 }
