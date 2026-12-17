@@ -5,7 +5,7 @@ const engine=fs.readFileSync('src/pii-engine.js','utf8');
 const editions=['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'];
 function sandbox(){
   let downloaded, messages=[];
-  const c=vm.createContext({fileQueue:[],console:{error(){},log(){}},Blob,Date, setTimeout: f=>{f();return 1;}, clearTimeout(){},
+  const c=vm.createContext({fileQueue:[],console:{error(){},log(){},warn(){}},Blob,Date, setTimeout: f=>{f();return 1;}, clearTimeout(){},
     document:{getElementById(){return null;},createElement(){return {click(){}};},body:{appendChild(){},removeChild(){}}},
     URL:{createObjectURL(b){downloaded=b;return 'blob:synthetic';},revokeObjectURL(){}},
     showToast(t){messages.push(t);},getFormattedTimestamp(){return 'test';},db:{pages:{update:async()=>{}},meta:{get:async()=>({}),put:async()=>{}}},
@@ -85,4 +85,46 @@ test('D1/D3/D5 all fields staged together; storage rejection leaves memory uncha
  assert(c.fileQueue.every(d=>d.lowConfidenceWords.length===0));
  for(const n of ['name','path','sourceFilename','text'])assert(c.fileQueue[0][n].includes('[REDACTED_'),n);
  assert.equal(c.piiExportBlocked(),true,'rescan required after commit');
+});
+
+test('R1 all legacy detector languages retained; separator cross product and new forms',()=>{
+ const {run}=sandbox(), old=require('./fixtures/pii-patterns-5203180.json'), current=run('pbgcPatterns');
+ const cases=['12-3456789','account 123456789','participant 12345','plan number 123-456789','sample@example.invalid','234-567-8901','4111111111111111','AKIAABCDEFGHIJKLMNOP'];
+ for(const a of ['', ' ', '-', '.', ' - ', ' . '])for(const b of ['', ' ', '-', '.', ' - ', ' . '])for(const n of [['123','45','6789'],['123','00','0000'],['000','45','6789'],['666','45','6789']])cases.push(n[0]+a+n[1]+b+n[2]);
+ for(const a of ['/','-'])for(const b of ['/','-'])for(const prefix of ['DOB','date of birth','birth date','born'])cases.push(prefix+' 01'+a+'02'+b+'1960');
+ for(const prev of old){
+  const next=current.find(d=>d.type===prev.type);assert(next,prev.type);assert.equal(next.flags,prev.flags);
+  for(const input of cases)for(const match of input.matchAll(new RegExp(prev.pattern,prev.flags))){
+   assert([...input.matchAll(new RegExp(next.pattern,next.flags))].some(m=>m.index===match.index&&m[0]===match[0]),prev.type+' '+input);
+  }
+  assert(next.pattern===prev.pattern||next.pattern.startsWith('(?:'+prev.pattern+')|(?:'),prev.type+' legacy alternative must remain intact');
+ }
+ for(const input of ['123-45 6789','123 45-6789','123-456789','12345-6789','123.45.6789','123 - 45 - 6789'])assert(new RegExp(current.find(d=>d.type==='SSN').pattern).test(input),input);
+ for(const input of ['DOB 01-02/1960','born 01/02/1960','DOB 1960-01-02'])assert(new RegExp(current.find(d=>d.type==='DOB').pattern,'i').test(input),input);
+});
+test('R2 unavailable storage does not prevent memory-only redaction and warns',async()=>{
+ const {c,run,messages}=sandbox();
+ c.fileQueue=[{id:'d',name:'test',text:'SSN 123456789'}];
+ c.openNativeDB=async()=>{throw Error('synthetic unavailable database');};
+ run("pbgcPiiFindings=scanPbgcCorpus().findings.map(f=>({...f,status:'resolved',action:'redact'}));piiScanState='done';piiScanFingerprint=currentPiiFingerprint();piiConfirmingApply={at:Date.now()}");
+ await c.applyRedactionsToQueue();
+ assert(!c.fileQueue[0].text.includes('123456789'));assert(messages.some(m=>/stored copy was not updated/i.test(m)));assert(c.piiExportBlocked());
+ await c.runPbgcPiiScan();assert(!c.piiExportBlocked());
+});
+test('R2 self-check exported diagnostic text is scanned and fingerprint-bound',()=>{
+ const {c}=sandbox();c.fileQueue=[{id:'d',name:'test',text:'safe',error:'SSN 123456789'}];
+ assert(c.scanPbgcCorpus().findings.some(f=>f.field==='error'));const fp=c.currentPiiFingerprint();c.fileQueue[0].error='SSN 234567890';assert.notEqual(c.currentPiiFingerprint(),fp);
+});
+test('Self-check clipboard exports use scanned current source, not stale UI buffers',async()=>{
+ for(const edition of editions){
+  const {c,run}=sandbox();let copied;const area={value:'unscanned stale 123456789',select(){}};
+  c.document.getElementById=()=>area;c.navigator={clipboard:{writeText:async text=>{copied=text;}}};c.activeInspectorId='d';
+  c.fileQueue=[{id:'d',name:'clean',text:'clean text',status:'completed'}];c.generateJsoncString=()=>'{ "text": "clean text" }';
+  run("piiScanState='done';piiScanFingerprint=currentPiiFingerprint()");
+  const html=fs.readFileSync(edition,'utf8');
+  for(const [fn,end] of [['copyInspectorText','        function downloadSingleTxt'],['copyJsoncPreview','        // Export as JSONC']]){
+   vm.runInContext(html.slice(html.indexOf('        function '+fn+'()'),html.indexOf(end,html.indexOf('        function '+fn+'()'))),c);
+   c[fn]();assert(!copied.includes('123456789'),fn);
+  }
+ }
 });

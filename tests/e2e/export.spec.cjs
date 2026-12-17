@@ -67,3 +67,31 @@ test('D1-D7 load, scan, resolve, atomically redact, rescan and export no synthet
  expect(entries).toHaveLength(3);for(const needle of secrets)expect(JSON.stringify(entries)).not.toContain(needle);
  expect(requests).toEqual([]);
 });
+
+for(const mode of ['no database','no record','stored differs','write fails','memory source absent']){
+ test('R2 '+mode+'; redaction and reload gate',async({page})=>{
+  await page.route(/^https?:\/\//i,r=>r.abort('blockedbyclient'));
+  await page.goto(app,{waitUntil:'domcontentloaded'});
+  const result=await page.evaluate(async mode=>{
+   const item={id:'r2-doc',name:'r2.txt',path:'r2.txt',sourceFilename:'r2.txt',text:'SSN 123456789',status:'completed',type:'text/plain',lowConfidenceWords:[]};
+   fileQueue=[item];
+   if(mode!=='no record')await db.pages.put({...item,text:mode==='stored differs'?'SSN 234567890':item.text});
+   await runPbgcPiiScan();
+   for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,'redact');
+   if(mode==='memory source absent'){item.text='synthetic changed';}
+   const before={memory:item.text,stored:(await db.pages.toArray()).map(d=>d.text)};
+   const origOpen=indexedDB.open,origPut=IDBObjectStore.prototype.put;
+   if(mode==='no database')indexedDB.open=()=>{throw new DOMException('synthetic database unavailable','SecurityError');};
+   if(mode==='write fails')IDBObjectStore.prototype.put=function(...args){if(this.name===STORE_NAME)throw Error('synthetic write failure');return origPut.apply(this,args);};
+   try{await applyRedactionsToQueue();await applyRedactionsToQueue();}
+   finally{indexedDB.open=origOpen;IDBObjectStore.prototype.put=origPut;}
+   const after={memory:item.text,stored:(await db.pages.toArray()).map(d=>d.text),blocked:piiExportBlocked(),state:piiScanState,message:document.getElementById('toastMessage').textContent};
+   if(['no database','no record','stored differs'].includes(mode)){await runPbgcPiiScan();after.rescanBlocked=piiExportBlocked();}
+   return {before,after};
+  },mode);
+  const {before,after}=result;expect(after.blocked).toBe(true);
+  if(['write fails','memory source absent'].includes(mode)){expect(after.memory).toBe(before.memory);expect(after.stored).toEqual(before.stored);expect(after.state).toBe('scan_failed');expect(after.message).toMatch(mode==='write fails'?/synthetic write failure/:/stale or absent/);}
+  else{expect(after.memory).not.toContain('123456789');expect(after.rescanBlocked).toBe(false);if(mode==='stored differs'){expect(after.stored).toEqual([after.memory]);}else{expect(after.stored).toEqual(before.stored);expect(after.message).toMatch(/stored copy was not updated/i);}}
+  await page.reload({waitUntil:'domcontentloaded'});expect(await page.evaluate(()=>piiExportBlocked())).toBe(true);
+ });
+}

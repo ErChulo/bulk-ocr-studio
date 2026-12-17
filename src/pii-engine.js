@@ -20,7 +20,7 @@
         }
 
         function currentPiiFingerprint() {
-            return JSON.stringify({detectorConfig:'pbgc-pii-detectors-v2',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||''),path:String(d.path||''),sourceFilename:String(d.sourceFilename||''),relativePath:String(d.relativePath||''),type:String(d.type||''),text:String(d.text==null?'':d.text)}))});
+            return JSON.stringify({detectorConfig:'pbgc-pii-detectors-v3',documents:(fileQueue||[]).map(d=>({id:String(d.id==null?'':d.id),name:String(d.name||''),path:String(d.path||''),sourceFilename:String(d.sourceFilename||''),relativePath:String(d.relativePath||''),type:String(d.type||''),error:String(d.error==null?'':d.error),text:String(d.text==null?'':d.text)}))});
         }
         function piiScanIsCurrent() { return piiScanState === 'done' && !!piiScanFingerprint && piiScanFingerprint === currentPiiFingerprint(); }
 
@@ -94,7 +94,7 @@
 
         // Use string patterns compiled safely at runtime to prevent any escape sequence corruption
         const pbgcPatterns = [
-            { type: "SSN", pattern: "(?<!\\d)(?!000|666|9\\d{2})\\d{3}(?:(?!00)\\d{2}(?!0000)\\d{4}|[ \\t]*([.-])[ \\t]*(?!00)\\d{2}[ \\t]*\\1[ \\t]*(?!0000)\\d{4}|[ \\t]+(?!00)\\d{2}[ \\t]+(?!0000)\\d{4})(?!\\d)", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
+            { type: "SSN", pattern: "(?:(?<!\\d)(?!000|666|9\\d{2})\\d{3}[- ]?\\d{2}[- ]?\\d{4}(?!\\d))|(?:(?<!\\d)(?!000|666|9\\d{2})\\d{3}(?:(?!00)\\d{2}(?!0000)\\d{4}|[ \\t]*([.-])[ \\t]*(?!00)\\d{2}[ \\t]*\\1[ \\t]*(?!0000)\\d{4}|[ \\t]+(?!00)\\d{2}[ \\t]+(?!0000)\\d{4})(?!\\d))", flags: "g", severity: "critical", confidence: 0.95, policy: "Direct identifier under PBGC IM 05-09 & IM 10-03" },
             { type: "EIN_OR_ROUTING", pattern: "(?<!\\d)(?:\\d{2}-\\d{7}|\\d{9})(?!\\d)", flags: "g", severity: "high", confidence: 0.7, policy: "Financial or organizational identifier" },
             { type: "BANK_ACCOUNT", pattern: "\\b(?:account|acct|bank account)[:\\s#-]*\\d{6,17}(?!\\d)", flags: "gi", severity: "critical", confidence: 0.88, policy: "Bank or payment data requiring strong safeguards" },
             { type: "PENSION_ACCOUNT", pattern: "\\b(?:participant|claim|annuity|benefit|pension)[:\\s#-]*\\d{3,12}(?!\\d)", flags: "gi", severity: "high", confidence: 0.72, policy: "Participant/benefit identifier (pension PII under IM 05-09)" },
@@ -102,7 +102,7 @@
             { type: "EMAIL", pattern: "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", flags: "g", severity: "medium", confidence: 0.9, policy: "Linkable identifier under PBGC privacy policy" },
             { type: "PHONE", pattern: "(?<!\\d)(?:\\+?1[-.\\s]*)?\\(?[2-9]\\d{2}\\)?[-.\\s]*\\d{3}[-.\\s]*\\d{4}(?!\\d)", flags: "g", severity: "medium", confidence: 0.85, policy: "Linkable contact identifier" },
             { type: "CREDIT_CARD", pattern: "(?<!\\d)(?:4[0-9]{12}(?:[0-9]{3})?|4[0-9]{3}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|5[1-5][0-9]{14}|5[1-5][0-9]{2}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}|3[47][0-9]{13})(?!\\d)", flags: "g", severity: "critical", confidence: 0.9, policy: "Financial account data" },
-            { type: "DOB", pattern: "\\b(?:DOB|date of birth|birth date|born(?: on)?)[:\\s-]*(?:(?:0?[1-9]|1[0-2])([/-])(?:0?[1-9]|[12]\\d|3[01])\\1(?:19|20)\\d{2}|(?:19|20)\\d{2}([/-])(?:0?[1-9]|1[0-2])\\2(?:0?[1-9]|[12]\\d|3[01]))(?!\\d)", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
+            { type: "DOB", pattern: "(?:\\b(?:DOB|date of birth|birth date)[:\\s-]*(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}(?!\\d))|(?:\\b(?:DOB|date of birth|birth date|born(?: on)?)[:\\s-]*(?:(?:0?[1-9]|1[0-2])([/-])(?:0?[1-9]|[12]\\d|3[01])\\1(?:19|20)\\d{2}|(?:19|20)\\d{2}([/-])(?:0?[1-9]|1[0-2])\\2(?:0?[1-9]|[12]\\d|3[01]))(?!\\d))", flags: "gi", severity: "high", confidence: 0.8, policy: "Directly linkable personal attribute" },
             { type: "AWS_KEY", pattern: "\\bAKIA[0-9A-Z]{16}\\b", flags: "g", severity: "critical", confidence: 0.98, policy: "Credential or technical secret" }
         ];
 
@@ -120,7 +120,7 @@
         // Note: `diag` is already fully computed by computePiiDiag(); do NOT re-tally it here.
         function computePiiCorpus(diag, scanId) {
             const findings = [];
-            const fields = ['text', 'name', 'path', 'sourceFilename'];
+            const fields = ['text', 'name', 'path', 'sourceFilename', 'error', 'type'];
             for (const det of pbgcPatterns) {
                 try {
                     const rx = new RegExp(det.pattern, det.flags);
@@ -490,10 +490,18 @@
             return result;
         }
 
-        // Read and validate every stored record, then write the entire batch in one transaction.
-        // A failed read, write or explicit abort leaves all records and the review map unchanged.
+        // Memory is authoritative for scanned fields. Missing storage is allowed, but
+        // a failed write aborts the whole transaction and leaves memory unchanged.
         async function commitPiiRedactions(changes) {
-            const nativeDb = await openNativeDB();
+            let nativeDb;
+            try {
+                nativeDb = await openNativeDB();
+            } catch (error) {
+                console.warn('PII storage unavailable:', error);
+                return {notUpdated: changes.length};
+            }
+            if (!nativeDb) return {notUpdated: changes.length};
+            let notUpdated = 0;
             try {
                 await new Promise((resolve, reject) => {
                     const tx = nativeDb.transaction([STORE_NAME, META_STORE], 'readwrite');
@@ -510,17 +518,12 @@
                         req.onsuccess = () => {
                             try {
                                 const record = req.result;
-                                if (!record) throw new Error('Redaction source is stale or absent in storage');
-                                for (const field of Object.keys(change.original)) {
-                                    const stored = record[field] == null && ['path', 'sourceFilename'].includes(field)
-                                        ? (record.name || '') : String(record[field] == null ? '' : record[field]);
-                                    const expected = change.original[field];
-                                    // Fresh records can omit a field that a restored queue defaults to name.
-                                    if (stored !== expected && !(record[field] == null && expected === '')) {
-                                        throw new Error('Redaction source is stale in storage');
-                                    }
+                                if (record) {
+                                    // Replace all scanned fields from memory, including fields with no finding.
+                                    records.push({...record, ...change.original, ...change.patch});
+                                } else {
+                                    notUpdated++;
                                 }
-                                records.push({...record, ...change.patch});
                                 if (--remaining === 0) {
                                     records.forEach(row => store.put(row));
                                     tx.objectStore(META_STORE).put({}, 'piiReviewMap');
@@ -529,6 +532,7 @@
                         };
                     }
                 });
+                return {notUpdated};
             } finally {
                 nativeDb.close();
             }
@@ -671,6 +675,7 @@
             piiResetApplyButton();
 
             let redactedCount = 0;
+            let notUpdated = 0;
             const changes = [];
             piiApplyingRedactions = true;
             try {
@@ -681,13 +686,13 @@
                     const itemFindings = targets.filter(f => f.fileId === id);
                     const original = {};
                     const patch = {lowConfidenceWords: []};
-                    for (const field of ['text', 'name', 'path', 'sourceFilename']) {
-                        // Snapshot all fields, including those without findings, for storage validation.
+                    for (const field of ['text', 'name', 'path', 'sourceFilename', 'error', 'type']) {
+                        // Snapshot all scanned fields, including those without findings, for the atomic write.
                         original[field] = String(item[field] == null ? '' : item[field]);
                         const selected = itemFindings.filter(f => (f.field || 'text') === field);
                         if (selected.length) patch[field] = redactReviewedText(original[field], selected);
                     }
-                    if (itemFindings.some(f => !['text', 'name', 'path', 'sourceFilename'].includes(f.field || 'text')))
+                    if (itemFindings.some(f => !['text', 'name', 'path', 'sourceFilename', 'error', 'type'].includes(f.field || 'text')))
                         throw new Error('Redaction source is stale or absent');
                     changes.push({item, original, patch});
                 }
@@ -695,7 +700,8 @@
                 piiScanState = 'not_scanned';
                 piiScanFingerprint = null;
                 showLoadingSpinner('Applying PII redactions', 'Saving all selected changes...');
-                await commitPiiRedactions(changes);
+                const storageResult = await commitPiiRedactions(changes);
+                notUpdated = storageResult?.notUpdated || 0;
                 for (const change of changes) Object.assign(change.item, change.patch);
                 redactedCount = changes.length;
                 if (typeof activeLowConfWords !== 'undefined') activeLowConfWords = [];
@@ -738,7 +744,8 @@
             renderPiiFindingsTable(null);
             updatePiiEnforcementUI();
             toggleModal('pbgcPiiModal', false);
-            showToast('Applied PBGC PII redactions across ' + redactedCount + ' document(s) — re-run the scan to confirm the corpus is clear', 'shield-check');
+            showToast('Applied PBGC PII redactions across ' + redactedCount + ' document(s) — re-run the scan to confirm the corpus is clear' +
+                (notUpdated ? '. Warning: the stored copy was not updated for ' + notUpdated + ' document(s). Changes are in memory only for those documents.' : ''), notUpdated ? 'alert-circle' : 'shield-check');
         }
 
         function piiResetApplyButton() {
