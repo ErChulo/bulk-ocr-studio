@@ -100,10 +100,10 @@ jobs:
           mkdir distribution
           python3 -m zipfile -e artifacts/Bulk-OCR-Studio-Offline.zip distribution
           python3 tests/make_cdn_test_copy.py cdn-copy
-      - name: Compare results of both editions
+      - name: Test both editions and compare results
         env:
           BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
-        run: npx playwright test tests/e2e/editions.spec.cjs
+        run: npx playwright test tests/e2e/editions.spec.cjs tests/e2e/intake.spec.cjs
       - name: Run the existing regression on the CDN edition
         if: success() || failure()
         env:
