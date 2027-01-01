@@ -5,3 +5,5 @@ playwright-report/
 dist/
 dist-repeat/
 tests/ocr-benchmark/
+__pycache__/
+*.pyc

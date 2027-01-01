@@ -14,6 +14,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm}
       - run: npm ci
+      - name: Regenerate both editions and reject drift from src/
+        run: |
+          python3 scripts/build_editions.py
+          git diff --exit-code -- bulk-ocr-app/index.html o-bulk-ocr-studio/index.html
       - name: Unit and static checks
         run: |
           npm run test:unit
