@@ -7,6 +7,7 @@
 - Both editions: offer only English and Spanish. The other 10 languages had no offline model and failed there.
 - Use a versioned OCR model cache key, so that a browser does not reuse the old CDN model.
 - Correct the offline page title.
+- PII scan fingerprint: SHA-256 hash, not the full corpus as text. Hash a document again only when it changes. Gate behavior is unchanged.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 
