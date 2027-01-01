@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - v1.11.0
+
+- Generate both editions from one source in `src/`. CI rejects drift. This replaces the PII-only comparison.
+- CDN edition: pin all libraries to the exact offline versions. Use the same OCR models as the offline edition (`4.0.0`, not `4.0.0_best_int`). OCR results can differ from rc.2 in this edition.
+- Both editions: offer only English and Spanish. The other 10 languages had no offline model and failed there.
+- Use a versioned OCR model cache key, so that a browser does not reuse the old CDN model.
+- Correct the offline page title.
+
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 
 Code evidence: `0e09db09ca0dc7223bcae1c5e54392e69fbbe499`; [release regression run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008159), [PII sync run](https://github.com/ErChulo/bulk-ocr-studio/actions/runs/50120008168).
