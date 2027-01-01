@@ -256,6 +256,10 @@
                         <i data-lucide="message-square-code" class="w-4 h-4 text-amber-400"></i>
                         <span>JSONC</span>
                     </button>
+                    <button onclick="exportAsJsonl()" id="exportJsonlBtn" disabled class="inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-zinc-950 hover:bg-slate-800 disabled:bg-black disabled:text-slate-600 text-slate-200 text-xs font-semibold rounded-xl transition-colors border border-slate-750 cursor-pointer disabled:cursor-not-allowed shadow-sm">
+                        <i data-lucide="message-square-code" class="w-4 h-4 text-amber-400"></i>
+                        <span>JSONL</span>
+                    </button>
                 </div>
             </div>
 
@@ -684,7 +688,7 @@
                 <p class="font-semibold text-slate-200">How to use this app for Downstream LLMs & RAG:</p>
                 <div class="bg-black border border-slate-800 p-4 rounded-2xl space-y-2">
                     <ul class="list-disc pl-4 space-y-1.5 text-slate-400">
-                        <li><strong>Consistent Output Naming:</strong> All ZIP, TXT, JSON, and JSONC exports automatically follow the format `batch-yyyy-mm-dd_hh-mm[am/pm]` based on system time.</li>
+                        <li><strong>Consistent Output Naming:</strong> All ZIP, TXT, JSON, JSONC, and JSONL exports automatically follow the format `batch-yyyy-mm-dd_hh-mm[am/pm]` based on system time.</li>
                         <li><strong>Low-Confidence Review Wizard:</strong> Automatically isolates words with confidence &lt; 75%, letting you review and correct them word-by-word like Adobe Acrobat.</li>
                         <li><strong>RegEx Search:</strong> Toggle the `.* RegEx` button in the search bar to query extracted text using regular expressions.</li>
                         <li><strong>IndexedDB Persistence:</strong> Work survives page refreshes and never freezes your browser.</li>
@@ -918,6 +922,8 @@
                             name: p.name,
                             path: p.path || p.name,
                             sourceId: p.sourceId || null,
+                            sourcePageCount: p.sourcePageCount || null,
+                            layout: p.layout || null,
                             lastModified: p.lastModified ?? null,
                             sourceFilename: p.sourceFilename || p.name,
                             pageNumber: p.pageNumber || null,
@@ -946,6 +952,446 @@
         });
 
         
+        // Document structure: pages -> blocks -> paragraphs -> lines.
+        // A stored layout holds offsets into item.text, never text. The PII scan reads item.text only, so a
+        // second copy could keep redacted values. All exported text is cut from the scanned text.
+        //   { kind: 'ocr' | 'pdf_text', lines: [{ start, end, confidence, bbox, block, paragraph, edited, cells? }] }
+        //   { kind: 'spreadsheet', sheets: [start of each "[Sheet: name]" line] }
+        //   { kind: 'csv' }        other formats: null, and the structure comes from the text
+        const LOW_CONFIDENCE = 75;
+
+        // Smallest changed range between two texts: old [start, oldEnd) became new [start, newEnd).
+        function textEdit(oldText, newText) {
+            const limit = Math.min(oldText.length, newText.length);
+            let start = 0;
+            while (start < limit && oldText[start] === newText[start]) start++;
+            let tail = 0;
+            while (tail < limit - start && oldText[oldText.length - 1 - tail] === newText[newText.length - 1 - tail]) tail++;
+            return { start, oldEnd: oldText.length - tail, newEnd: newText.length - tail };
+        }
+
+        // Find `part` at or after `from`. Only white space may be between them; otherwise -1.
+        function nextInText(text, part, from) {
+            let at = from;
+            while (at < text.length && !text[at].trim()) at++;
+            return text.startsWith(part, at) ? at : -1;
+        }
+
+        // Divide a line into cells at gaps wider than 1.5 line heights. words: [{ start, end, x0, x1 }]
+        function lineCells(line) {
+            const cells = [];
+            let last = null;
+            for (const word of line.words) {
+                if (last && word.x0 < last.x0) return [];
+                if (last && word.x0 - last.x1 <= 1.5 * line.height) {
+                    last.end = word.end;
+                    last.x1 = word.x1;
+                } else {
+                    last = { ...word };
+                    cells.push(last);
+                }
+            }
+            return cells;
+        }
+
+        // A table is certain only if all of these are true. Otherwise the lines stay as they are.
+        // 1. Three or more successive lines have the same number (two or more) of cells.
+        // 2. A clear vertical gap separates all columns, and each column has one aligned edge or center.
+        // 3. One column has a digit in 80 % of the rows after the first row. This rejects multi-column prose.
+        function markTables(lines) {
+            const rows = lines.map(lineCells);
+            const aligned = (run, height) => run[0].every((_, k) => {
+                const column = run.map(cells => cells[k]);
+                const spread = f => Math.max(...column.map(f)) - Math.min(...column.map(f));
+                const clear = k === 0 || Math.min(...column.map(c => c.x0)) - Math.max(...run.map(cells => cells[k - 1].x1)) >= height;
+                return clear && Math.min(spread(c => c.x0), spread(c => c.x1), spread(c => (c.x0 + c.x1) / 2)) <= height;
+            });
+            const numeric = (run, from) => run[0].some((_, k) => {
+                const body = run.slice(1).map((cells, i) => /\d/.test(from(cells[k], i + 1)));
+                return body.filter(Boolean).length >= 0.8 * body.length;
+            });
+            let table = 0;
+            for (let i = 0; i < rows.length;) {
+                let end = i + 1;
+                if (rows[i].length >= 2) {
+                    while (end < rows.length && rows[end].length === rows[i].length && lines[end].block === lines[i].block &&
+                        aligned(rows.slice(i, end + 1), Math.min(...lines.slice(i, end + 1).map(l => l.height)))) end++;
+                }
+                if (end - i >= 3 && numeric(rows.slice(i, end), (cell, k) => lines[i + k].text.slice(cell.start - lines[i + k].start, cell.end - lines[i + k].start))) {
+                    table++;
+                    for (let k = i; k < end; k++) {
+                        lines[k].cells = rows[k].map(c => [c.start, c.end]);
+                        lines[k].table = table;
+                    }
+                    i = end;
+                } else {
+                    i++;
+                }
+            }
+        }
+
+        // Keep the stored fields only. Number the blocks and paragraphs; a table is a block of its own.
+        function finishLines(kind, lines) {
+            markTables(lines);
+            let block = -1, paragraph = 0, previous = null;
+            return {
+                kind,
+                lines: lines.map(line => {
+                    if (!previous || previous.block !== line.block || previous.table !== line.table) {
+                        block++;
+                        paragraph = 0;
+                    } else if (!line.table && previous.paragraph !== line.paragraph) {
+                        paragraph++;
+                    }
+                    previous = line;
+                    const { start, end, confidence, bbox, cells } = line;
+                    return { start, end, confidence, bbox, block, paragraph, edited: false, ...(cells ? { cells } : {}) };
+                })
+            };
+        }
+
+        // Tesseract.js 5.1.1 result: blocks[].paragraphs[].lines[].words[], in text order.
+        function layoutFromOcr(blocks, text) {
+            const lines = [];
+            let cursor = 0, paragraphs = 0, previous = '';
+            for (const [block, b] of (blocks || []).entries()) {
+                for (const p of b.paragraphs) {
+                    let first = true;
+                    for (const l of p.lines) {
+                        const raw = l.text.trim();
+                        if (!raw) continue;
+                        const start = nextInText(text, raw, cursor);
+                        if (start === -1) return null;
+                        // Tesseract often starts a paragraph at each line. A divided word proves that it continues.
+                        if (first && !(/\p{L}[-\u00ad]$/u.test(previous) && /^\p{Ll}/u.test(raw))) paragraphs++;
+                        first = false;
+                        previous = raw;
+                        cursor = start + raw.length;
+                        const words = [];
+                        let at = start;
+                        for (const w of l.words) {
+                            const word = w.text.trim();
+                            const found = word ? nextInText(text, word, at) : -1;
+                            if (found === -1) continue;
+                            at = found + word.length;
+                            words.push({ start: found, end: at, x0: w.bbox.x0, x1: w.bbox.x1 });
+                        }
+                        const { x0, y0, x1, y1 } = l.bbox;
+                        lines.push({ start, end: cursor, text: raw, confidence: Math.round(l.confidence * 10) / 10, bbox: { x0, y0, x1, y1 },
+                            block, paragraph: paragraphs, height: Math.max(1, y1 - y0), words });
+                    }
+                }
+            }
+            return text.slice(cursor).trim() ? null : finishLines('ocr', lines);
+        }
+
+        // PDF text items, in the order of the extracted text. Coordinates become pixels of the rendered page.
+        function layoutFromPdfItems(items, viewport, text) {
+            const lines = [];
+            let cursor = 0;
+            for (const item of items) {
+                const raw = item.str.replace(/\s+/g, ' ').trim();
+                const start = nextInText(text, raw, cursor);
+                if (start === -1) return null;
+                cursor = start + raw.length;
+                const [, , , , x, y] = item.transform;
+                const [ax, ay] = viewport.convertToViewportPoint(x, y);
+                const [bx, by] = viewport.convertToViewportPoint(x + item.width, y + item.height);
+                const box = { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
+                const height = Math.max(1, box.y1 - box.y0);
+                const line = lines[lines.length - 1];
+                const word = { start, end: cursor, x0: box.x0, x1: box.x1 };
+                if (line && Math.abs(line.bbox.y1 - box.y1) <= 0.5 * Math.min(line.height, height) && box.x0 >= line.bbox.x0) {
+                    line.end = cursor;
+                    line.height = Math.max(line.height, height);
+                    line.words.push(word);
+                    for (const k of ['x0', 'y0']) line.bbox[k] = Math.min(line.bbox[k], box[k]);
+                    for (const k of ['x1', 'y1']) line.bbox[k] = Math.max(line.bbox[k], box[k]);
+                } else {
+                    lines.push({ start, end: cursor, confidence: null, bbox: box, height, words: [word] });
+                }
+            }
+            if (text.slice(cursor).trim()) return null;
+            // A new paragraph starts after a gap of more than 1.8 line heights, or when the text moves up.
+            let paragraph = 0;
+            lines.forEach((line, i) => {
+                const step = i ? line.bbox.y1 - lines[i - 1].bbox.y1 : 0;
+                if (i && (step < 0 || step > 1.8 * Math.max(line.height, lines[i - 1].height))) paragraph++;
+                line.paragraph = paragraph;
+                line.block = 0;
+                line.text = text.slice(line.start, line.end);
+            });
+            const layout = finishLines('pdf_text', lines);
+            // Non-OCR text: each paragraph is a block.
+            let block = -1, last = null;
+            for (const line of layout.lines) {
+                const key = `${line.block}/${line.paragraph}`;
+                if (key !== last) block++;
+                last = key;
+                line.block = block;
+                line.paragraph = 0;
+            }
+            for (const { bbox } of layout.lines) for (const k of Object.keys(bbox)) bbox[k] = Math.round(bbox[k]);
+            return layout;
+        }
+
+        // Move the layout after text edits. edits: [{ start, oldEnd, newEnd }], sorted; start and oldEnd are old
+        // positions, and newEnd - start is the length of the new part. A touched line loses its confidence.
+        function moveLayout(layout, edits, text) {
+            if (!layout || !layout.lines && !layout.sheets) return layout || null;
+            const move = (at, isEnd) => {
+                let shift = 0;
+                for (const e of edits) {
+                    const insert = e.start === e.oldEnd;
+                    if (isEnd ? e.start > at || e.start === at && !insert : e.start >= at) break;
+                    if (e.oldEnd > at) return e.newEnd + shift;
+                    shift += e.newEnd - e.oldEnd;
+                }
+                return at + shift;
+            };
+            if (layout.sheets) return { ...layout, sheets: layout.sheets.map(at => move(at, false)) };
+            const touched = (s, e) => edits.some(x => x.start === x.oldEnd ? x.start >= s && x.start <= e : x.start < e && x.oldEnd > s);
+            const lines = [];
+            let cursor = 0;
+            // Add text[from, to) as edited lines, without the outer white space of each line.
+            const add = (from, to, base, cells) => {
+                for (const part of text.slice(from, to).matchAll(/[^\r\n]+/g)) {
+                    const raw = part[0].trim();
+                    if (!raw) continue;
+                    const start = from + part.index + part[0].indexOf(raw);
+                    const end = start + raw.length;
+                    const whole = cells && cells.every(([a, b]) => a >= start && b <= end);
+                    lines.push({ start, end, confidence: null, bbox: base ? base.bbox : null, block: base ? base.block : 0,
+                        paragraph: base ? base.paragraph : 0, edited: true, ...(whole ? { cells } : {}) });
+                }
+            };
+            for (const line of layout.lines) {
+                const start = Math.max(cursor, move(line.start, false));
+                const end = Math.max(start, move(line.end, true));
+                add(cursor, start, lines[lines.length - 1] || line);
+                const cells = line.cells && line.cells.map(([a, b]) => { const s = move(a, false); return [s, Math.max(s, move(b, true))]; });
+                if (line.edited || touched(line.start, line.end)) add(start, end, line, cells);
+                else lines.push({ ...line, start, end, ...(cells ? { cells } : {}) });
+                cursor = end;
+            }
+            add(cursor, text.length, lines[lines.length - 1]);
+            return { ...layout, lines };
+        }
+
+        // Parse delimited text. Each record: { start, end, cells }. Return null if a quote is not correct.
+        function parseDelimited(text, delimiter) {
+            const records = [];
+            let at = 0;
+            while (at < text.length) {
+                const record = { start: at, end: at, cells: [] };
+                for (;;) {
+                    let cell = '';
+                    if (text[at] === '"') {
+                        for (at++; ; at += 2) {
+                            const quote = text.indexOf('"', at);
+                            if (quote === -1) return null;
+                            cell += text.slice(at, quote);
+                            at = quote;
+                            if (text[at + 1] !== '"') break;
+                            cell += '"';
+                        }
+                        at++;
+                        if (at < text.length && text[at] !== delimiter && !/[\r\n]/.test(text[at])) return null;
+                    } else {
+                        const from = at;
+                        while (at < text.length && text[at] !== delimiter && text[at] !== '\n' && text[at] !== '\r') at++;
+                        cell = text.slice(from, at);
+                    }
+                    record.cells.push(cell);
+                    if (text[at] !== delimiter) break;
+                    at++;
+                }
+                record.end = at;
+                if (text[at] === '\r') at++;
+                if (text[at] === '\n') at++;
+                if (record.end > record.start) records.push(record);
+            }
+            return records;
+        }
+
+        // Rows are certain if exactly one delimiter gives the same number (two or more) of cells in all rows.
+        function certainRecords(text, delimiters) {
+            const found = delimiters.map(d => parseDelimited(text, d)).filter(r => r && r.length && r[0].cells.length >= 2 &&
+                r.every(x => x.cells.length === r[0].cells.length));
+            return found.length === 1 ? found[0] : null;
+        }
+
+        function textLines(text, from, to) {
+            return [...text.slice(from, to).matchAll(/[^\r\n]+/g)].filter(m => m[0].trim())
+                .map(m => ({ start: from + m.index, end: from + m.index + m[0].length, confidence: null, bbox: null, edited: null }));
+        }
+
+        function delimitedBlock(text, from, to, delimiters, type, name) {
+            const records = certainRecords(text.slice(from, to), delimiters);
+            const lines = records ? records.map(r => ({ start: from + r.start, end: from + r.end, confidence: null, bbox: null, edited: null })) : textLines(text, from, to);
+            return { type: records || type === 'sheet' ? type : 'text', name, paragraphs: lines.length ? [lines] : [], rows: records ? records.map(r => r.cells) : null };
+        }
+
+        // Blocks of one page, as offsets. Use the stored layout only if it covers the full text.
+        function layoutBlocks(text, layout) {
+            const lines = layout && layout.lines;
+            if (lines) {
+                let cursor = 0;
+                const valid = lines.every(l => {
+                    const ok = l.start >= cursor && l.end > l.start && l.end <= text.length && !text.slice(cursor, l.start).trim();
+                    cursor = l.end;
+                    return ok;
+                }) && !text.slice(cursor).trim();
+                if (valid) {
+                    const blocks = [];
+                    let last = null;
+                    for (const line of lines) {
+                        if (!last || last.block !== line.block) blocks.push({ type: 'text', name: null, paragraphs: [], rows: null });
+                        const block = blocks[blocks.length - 1];
+                        if (!block.paragraphs.length || last.paragraph !== line.paragraph) block.paragraphs.push([]);
+                        block.paragraphs[block.paragraphs.length - 1].push(line);
+                        last = line;
+                    }
+                    for (const block of blocks) {
+                        const all = block.paragraphs.flat();
+                        if (all[0].cells && all.every(l => l.cells && l.cells.length === all[0].cells.length)) {
+                            block.type = 'table';
+                            block.rows = all.map(l => l.cells.map(([a, b]) => text.slice(a, b)));
+                        }
+                    }
+                    return { source: layout.kind, blocks };
+                }
+            }
+            if (layout && layout.sheets) {
+                const starts = layout.sheets.filter((at, i, all) => text.startsWith('[Sheet: ', at) && (!i || at > all[i - 1]));
+                const blocks = [];
+                const title = textLines(text, 0, starts.length ? starts[0] : text.length);
+                if (title.length) blocks.push({ type: 'text', name: null, paragraphs: [title], rows: null });
+                starts.forEach((at, i) => {
+                    const end = i + 1 < starts.length ? starts[i + 1] : text.length;
+                    const [head] = textLines(text, at, end);
+                    const name = text.slice(head.start, head.end).match(/^\[Sheet: (.*)\]$/);
+                    const body = text.slice(head.end, end).match(/^\r?\n?/)[0].length + head.end;
+                    const block = delimitedBlock(text, body, end, [','], 'sheet', name ? name[1] : null);
+                    block.paragraphs.unshift([head]);
+                    blocks.push(block);
+                });
+                return { source: 'spreadsheet', blocks };
+            }
+            if (layout && layout.kind === 'csv' && text.trim()) return { source: 'csv', blocks: [delimitedBlock(text, 0, text.length, [',', ';', '\t'], 'table', null)] };
+            // One block for each paragraph. An empty line separates paragraphs.
+            const blocks = [];
+            let end = -1;
+            for (const line of textLines(text, 0, text.length)) {
+                const gap = end === -1 ? null : text.slice(end, line.start).match(/\r\n|\r|\n/g);
+                if (!gap || gap.length > 1) blocks.push({ type: 'text', name: null, paragraphs: [[]], rows: null });
+                blocks[blocks.length - 1].paragraphs[0].push(line);
+                end = line.end;
+            }
+            return { source: 'text', blocks };
+        }
+
+        // Join a word that a hyphen divides at a line end, and make white space uniform. Digits are never joined.
+        function cleanLines(lines, keepLines) {
+            const tidy = s => s.replace(/\s+/g, ' ').trim();
+            if (keepLines) return lines.map(tidy).join('\n');
+            return tidy(lines.join('\n').replace(/(\p{L})[-\u00ad][ \t]*\n\s*(?=\p{Ll})/gu, '$1'));
+        }
+
+        // PII values in a text, without white space.
+        function piiValues(text) {
+            const values = new Set();
+            for (const det of pbgcPatterns) for (const m of text.matchAll(new RegExp(det.pattern, det.flags))) values.add(m[0].replace(/\s+/g, ''));
+            return values;
+        }
+
+        // Export form of one page. Cleaned text can show PII that the scan of the raw text did not see, for
+        // example an e-mail address that a line end divided. Such a paragraph gets no cleaned text.
+        function exportPage(item) {
+            const text = item.text || '';
+            const { source, blocks } = layoutBlocks(text, item.layout);
+            const cleaned = [];
+            const result = {
+                pageNumber: item.pageNumber || null,
+                itemId: String(item.id),
+                structureSource: source,
+                blocks: blocks.map(block => ({
+                    type: block.type,
+                    name: block.name,
+                    paragraphs: block.paragraphs.map(lines => {
+                        const paragraph = {
+                            cleanedText: cleanLines(lines.map(l => text.slice(l.start, l.end)), block.type !== 'text'),
+                            cleanedTextOmitted: null,
+                            lines: lines.map(l => ({
+                                rawText: text.slice(l.start, l.end),
+                                confidence: l.confidence,
+                                lowConfidence: l.confidence === null ? null : l.confidence < LOW_CONFIDENCE,
+                                edited: l.edited,
+                                bbox: l.bbox
+                            }))
+                        };
+                        cleaned.push(paragraph);
+                        return paragraph;
+                    }),
+                    rows: block.rows ? block.rows.map(cells => ({ cells })) : null
+                }))
+            };
+            const changed = cleaned.filter(p => p.cleanedText !== p.lines.map(l => l.rawText).join('\n'));
+            if (changed.length) {
+                const known = piiValues(text);
+                const isNew = value => [...piiValues(value)].some(v => !known.has(v));
+                if (isNew(changed.map(p => p.cleanedText).join('\n\u0000\n'))) {
+                    for (const p of changed) {
+                        if (isNew(p.cleanedText)) {
+                            p.cleanedText = null;
+                            p.cleanedTextOmitted = 'pii_check';
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
+        // Export documents. The pages of one PDF are one document; each other item is a document with one page.
+        function buildExportDocuments() {
+            const groups = new Map();
+            for (const item of fileQueue) {
+                const key = item.pageNumber ? item.sourceId || 'path:' + JSON.stringify([item.path, item.sourceFilename]) : item;
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(item);
+            }
+            const documents = [];
+            for (const all of groups.values()) {
+                const items = all.filter(f => f.status === 'completed').sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0));
+                if (!items.length) continue;
+                const first = items[0];
+                const isPdf = Boolean(first.pageNumber);
+                const pageCount = isPdf ? Math.max(first.sourcePageCount || 0, ...all.map(f => f.pageNumber)) : 1;
+                const done = new Set(items.map(f => f.pageNumber));
+                const methods = new Set(items.map(f => f.extractionMethod || null));
+                const extractedText = items.map(f => f.text || '').join('\n\n');
+                documents.push({
+                    schemaVersion: '1.0.0',
+                    id: String(isPdf && first.sourceId || first.id || ''),
+                    name: String(isPdf && first.sourceFilename || first.name || ''),
+                    path: String(first.path || first.name || ''),
+                    sourceFilename: String(first.sourceFilename || first.name || ''),
+                    pageNumber: items.length === 1 ? first.pageNumber || null : null,
+                    extractionMethod: methods.size === 1 ? [...methods][0] : 'mixed',
+                    mimeType: String(first.type || ''),
+                    sizeBytes: Number(first.size) || 0,
+                    wordCount: extractedText.split(/\s+/).filter(Boolean).length,
+                    lowConfidenceWordsCount: items.reduce((n, f) => n + (f.lowConfidenceWords || []).length, 0),
+                    lowConfidenceThreshold: LOW_CONFIDENCE,
+                    extractedText,
+                    sourcePageCount: pageCount,
+                    pagesNotExported: isPdf ? Array.from({ length: pageCount }, (_, i) => i + 1).filter(n => !done.has(n)) : [],
+                    pages: items.map(exportPage)
+                });
+            }
+            return documents;
+        }
+
         // PBGC PII Detector & Redaction Engine (IM 05-09 Privacy Program / IM 10-03 Protecting PII / IM 15-03 Records Management)
         let pbgcPiiFindings = [];
         let piiScanState = 'not_scanned'; // not_scanned | scanning | scan_failed | done
@@ -1476,7 +1922,7 @@
             return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
         }
 
-        function redactReviewedText(source, findings) {
+        function redactReviewedText(source, findings, edits = []) {
             const text = String(source == null ? '' : source);
             const intervals = [];
             for (const f of findings || []) {
@@ -1503,6 +1949,7 @@
             for (const interval of union.reverse()) {
                 const replacement = interval.erase ? '[ERASED]' : '[REDACTED_' + interval.type + ']';
                 result = result.slice(0, interval.start) + replacement + result.slice(interval.end);
+                edits.unshift({ start: interval.start, oldEnd: interval.end, newEnd: interval.start + replacement.length });
             }
             return result;
         }
@@ -1714,7 +2161,10 @@
                         // Snapshot all scanned fields, including those without findings, for the atomic write.
                         original[field] = String(item[field] == null ? '' : item[field]);
                         const selected = itemFindings.filter(f => (f.field || 'text') === field);
-                        if (selected.length) patch[field] = redactReviewedText(original[field], selected);
+                        if (!selected.length) continue;
+                        const edits = [];
+                        patch[field] = redactReviewedText(original[field], selected, edits);
+                        if (field === 'text') patch.layout = item.layout ? moveLayout(item.layout, edits, patch.text) : null;
                     }
                     if (itemFindings.some(f => !['text', 'name', 'path', 'sourceFilename', 'error', 'type'].includes(f.field || 'text')))
                         throw new Error('Redaction source is stale or absent');
@@ -2063,6 +2513,7 @@
                                 const nativeText = nativeItems.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim();
                                 const hasUsableNativeText = nativeText.length >= 30 && /[A-Za-z0-9]{3}/.test(nativeText);
                                 const viewport = page.getViewport({ scale: 2.0 });
+                                const layout = hasUsableNativeText ? layoutFromPdfItems(nativeItems, viewport, nativeText) : null;
                                 const canvas = document.createElement('canvas');
                                 const context = canvas.getContext('2d');
                                 canvas.width = viewport.width;
@@ -2082,6 +2533,8 @@
                                     ...source,
                                     sourceFilename: file.name,
                                     pageNumber: pageNum,
+                                    sourcePageCount: pdfDoc.numPages,
+                                    layout,
                                     extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
                                     sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
                                     size: file.size,
@@ -2104,6 +2557,8 @@
                                     type: itemData.type,
                                     sourceFilename: itemData.sourceFilename,
                                     pageNumber: itemData.pageNumber,
+                                    sourcePageCount: itemData.sourcePageCount,
+                                    layout,
                                     extractionMethod: itemData.extractionMethod,
                                     sourceCoordinates: itemData.sourceCoordinates,
                                     status: itemData.status,
@@ -2185,7 +2640,9 @@
                             const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
                             
                             let combinedText = `--- EXCEL SPREADSHEET: ${file.name} ---\n`;
+                            const layout = { kind: 'spreadsheet', sheets: [] };
                             workbook.SheetNames.forEach(sheetName => {
+                                layout.sheets.push(combinedText.length + 1);
                                 const sheet = workbook.Sheets[sheetName];
                                 const csvData = XLSX.utils.sheet_to_csv(sheet);
                                 combinedText += `\n[Sheet: ${sheetName}]\n${csvData}\n`;
@@ -2214,6 +2671,7 @@
                                 progress: 1,
                                 text: combinedText.trim(),
                                 lowConfidenceWords: [],
+                                layout,
                                 error: null,
                                 previewUrl
                             };
@@ -2228,6 +2686,7 @@
                                 status: 'completed',
                                 text: itemData.text,
                                 lowConfidenceWords: [],
+                                layout,
                                 blob: thumbFile
                             });
 
@@ -2241,6 +2700,7 @@
                     else if (ext === 'csv' || ext === 'txt' || ext === 'md' || file.type.startsWith('text/')) {
                         try {
                             const textContent = await file.text();
+                            const layout = ext === 'csv' ? { kind: 'csv' } : null;
                             
                             const canvas = document.createElement('canvas');
                             canvas.width = 200; canvas.height = 200;
@@ -2265,6 +2725,7 @@
                                 progress: 1,
                                 text: textContent.trim(),
                                 lowConfidenceWords: [],
+                                layout,
                                 error: null,
                                 previewUrl
                             };
@@ -2279,6 +2740,7 @@
                                 status: 'completed',
                                 text: itemData.text,
                                 lowConfidenceWords: [],
+                                layout,
                                 blob: thumbFile
                             });
 
@@ -2370,6 +2832,8 @@
                         name: p.name,
                         path: p.path || p.name,
                         sourceId: p.sourceId || null,
+                        sourcePageCount: p.sourcePageCount || null,
+                        layout: p.layout || null,
                         lastModified: p.lastModified ?? null,
                         sourceFilename: p.sourceFilename || p.name,
                         pageNumber: p.pageNumber || null,
@@ -2396,6 +2860,7 @@ previewUrl
                     document.getElementById('exportTxtBtn').removeAttribute('disabled');
                     document.getElementById('exportJsonBtn').removeAttribute('disabled');
                     document.getElementById('exportJsoncBtn').removeAttribute('disabled');
+                    document.getElementById('exportJsonlBtn').removeAttribute('disabled');
                     document.getElementById('previewJsoncModalBtn').removeAttribute('disabled');
                 }
 
@@ -2463,6 +2928,7 @@ previewUrl
             document.getElementById('exportTxtBtn').setAttribute('disabled', 'true');
             document.getElementById('exportJsonBtn').setAttribute('disabled', 'true');
             document.getElementById('exportJsoncBtn').setAttribute('disabled', 'true');
+            document.getElementById('exportJsonlBtn').setAttribute('disabled', 'true');
             document.getElementById('previewJsoncModalBtn').setAttribute('disabled', 'true');
             document.getElementById('queueEtaText').textContent = 'Calculating...';
             
@@ -2624,19 +3090,20 @@ previewUrl
                             const ret = await currentWorker.recognize(item.file);
                             item.text = ret && ret.data && ret.data.text ? ret.data.text.trim() : '';
                             
+                            item.layout = ret && ret.data ? layoutFromOcr(ret.data.blocks, item.text) : null;
                             if (ret && ret.data && ret.data.words) {
-                                // Words are in text order. Only white space may separate a word from the one before it.
+                                // Words are in text order, thus their positions are exact.
                                 let cursor = 0;
                                 lowConfList = ret.data.words
                                     .filter(w => w.text && w.text.trim().length > 0)
                                     .map(w => {
                                         const text = w.text.trim();
-                                        const at = item.text.indexOf(text, cursor);
-                                        const certain = at !== -1 && !item.text.slice(cursor, at).trim();
+                                        const at = nextInText(item.text, text, cursor);
+                                        const certain = at !== -1;
                                         if (certain) cursor = at + text.length;
                                         return { text, confidence: w.confidence, bbox: w.bbox, start: certain ? at : null };
                                     })
-                                    .filter(w => w.confidence < 75)
+                                    .filter(w => w.confidence < LOW_CONFIDENCE)
                                     .map(w => ({ ...w, confidence: Math.round(w.confidence) }));
                             }
                         }
@@ -2647,6 +3114,7 @@ previewUrl
                         await db.pages.update(item.id, {
                             status: 'completed',
                             text: item.text,
+                            layout: item.layout || null,
                             lowConfidenceWords: item.lowConfidenceWords
                         });
                     } catch (err) {
@@ -2655,10 +3123,12 @@ previewUrl
                         item.error = err.message || 'Processing Failed';
                         item.text = '[Extraction Failed: ' + item.error + ']';
                         item.lowConfidenceWords = [];
+                        item.layout = null;
 
                         await db.pages.update(item.id, {
                             status: 'error',
                             text: item.text,
+                            layout: null,
                             lowConfidenceWords: []
                         });
                     }
@@ -2697,6 +3167,7 @@ previewUrl
                 document.getElementById('exportTxtBtn').removeAttribute('disabled');
                 document.getElementById('exportJsonBtn').removeAttribute('disabled');
                 document.getElementById('exportJsoncBtn').removeAttribute('disabled');
+                document.getElementById('exportJsonlBtn').removeAttribute('disabled');
                 document.getElementById('previewJsoncModalBtn').removeAttribute('disabled');
                 showToast(`Batch processing completed! ${completedCount} items processed successfully.`, 'check-circle');
             }
@@ -3086,16 +3557,6 @@ previewUrl
             img.src = safePreviewUrl(item.previewUrl);
         }
 
-        // Smallest changed range between two texts: old [start, oldEnd) became new [start, newEnd).
-        function textEdit(oldText, newText) {
-            const limit = Math.min(oldText.length, newText.length);
-            let start = 0;
-            while (start < limit && oldText[start] === newText[start]) start++;
-            let tail = 0;
-            while (tail < limit - start && oldText[oldText.length - 1 - tail] === newText[newText.length - 1 - tail]) tail++;
-            return { start, oldEnd: oldText.length - tail, newEnd: newText.length - tail };
-        }
-
         // Move word positions after an edit. A word that the edit touches gets start = null: no certain position.
         function moveLowConfWords(words, oldText, edit) {
             for (const word of words) {
@@ -3127,12 +3588,13 @@ previewUrl
                 if (!uncertain) {
                     item.lowConfidenceWords = item.lowConfidenceWords.filter(w => w !== word);
                     if (corrected !== word.text) {
-                        const end = at + word.text.length;
-                        moveLowConfWords(item.lowConfidenceWords, item.text, { start: at, oldEnd: end, newEnd: at + corrected.length });
-                        item.text = item.text.slice(0, at) + corrected + item.text.slice(end);
+                        const edit = { start: at, oldEnd: at + word.text.length, newEnd: at + corrected.length };
+                        moveLowConfWords(item.lowConfidenceWords, item.text, edit);
+                        item.text = item.text.slice(0, at) + corrected + item.text.slice(edit.oldEnd);
+                        item.layout = moveLayout(item.layout, [edit], item.text);
                     }
                     if (activeInspectorId === item.id) inspectFile(item.id);
-                    db.pages.update(item.id, { text: item.text, lowConfidenceWords: item.lowConfidenceWords });
+                    db.pages.update(item.id, { text: item.text, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                     updateTokenEstimate();
                 }
             }
@@ -3165,9 +3627,11 @@ previewUrl
             const item = fileQueue.find(f => f.id === activeInspectorId);
             if (item) {
                 item.lowConfidenceWords = item.lowConfidenceWords || [];
-                moveLowConfWords(item.lowConfidenceWords, item.text || '', textEdit(item.text || '', newText));
+                const edit = textEdit(item.text || '', newText);
+                moveLowConfWords(item.lowConfidenceWords, item.text || '', edit);
+                item.layout = moveLayout(item.layout, [edit], newText);
                 item.text = newText;
-                await db.pages.update(item.id, { text: newText, lowConfidenceWords: item.lowConfidenceWords });
+                await db.pages.update(item.id, { text: newText, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                 renderResultsGrid();
                 updateTokenEstimate();
             }
@@ -3345,9 +3809,10 @@ previewUrl
             const txtBtn = document.getElementById('exportTxtBtn');
             const jsonBtn = document.getElementById('exportJsonBtn');
             const jsoncBtn = document.getElementById('exportJsoncBtn');
+            const jsonlBtn = document.getElementById('exportJsonlBtn');
             const previewBtn = document.getElementById('previewJsoncModalBtn');
             
-            [zipBtn, txtBtn, jsonBtn, jsoncBtn, previewBtn].forEach(btn => {
+            [zipBtn, txtBtn, jsonBtn, jsoncBtn, jsonlBtn, previewBtn].forEach(btn => {
                 if (!btn) return;
                 if (hasCompleted) {
                     btn.removeAttribute('disabled');
@@ -3360,56 +3825,59 @@ previewUrl
         }
 
         function generateJsoncString() {
-            const completedItems = fileQueue.filter(f => f.status === 'completed');
+            const documents = buildExportDocuments();
+            const pages = documents.flatMap(d => d.pages);
+            const metadata = {
+                app: 'Offline Bulk OCR Studio',
+                version: 'v1.11.0-rc.2',
+                exportTimestamp: new Date().toISOString(),
+                totalDocuments: documents.length,
+                totalItems: pages.length,
+                completedItems: pages.length,
+                policyReferences: 'IM 05-09, IM 10-03',
+                piiRedactionApplied: piiRedactionsApplied,
+                piiScanState,
+                piiFindings: pbgcPiiFindings.length,
+                cleanedTextOmitted: pages.reduce((n, p) => n + p.blocks.flatMap(b => b.paragraphs).filter(x => x.cleanedTextOmitted).length, 0)
+            };
+            const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, ' ');
 
-            let jsonc = `{\n`;
-            jsonc += `  // ====================================================================\n`;
-            jsonc += `  // BULK DOCUMENT STUDIO - RAW LLM PIPELINE JSONC EXPORT\n`;
-            jsonc += `  // Packaged with extracted text & metadata for downstream LLM schema extraction\n`;
-            jsonc += `  // Generated: ${new Date().toLocaleString()}\n`;
-            jsonc += `  // ====================================================================\n\n`;
-            jsonc += `  "metadata": {\n`;
-            jsonc += `    "app": "Offline Bulk OCR Studio",\n`;
-            jsonc += `    "version": "v1.11.0-rc.2",\n`;
-            jsonc += `    "exportTimestamp": "${new Date().toISOString()}",\n`;
-            jsonc += `    "totalItems": ${completedItems.length},\n`;
-            jsonc += `    "completedItems": ${completedItems.length},\n`;
-            jsonc += `    "policyReferences": "IM 05-09, IM 10-03",\n`;
-            jsonc += `    "piiRedactionApplied": ${piiRedactionsApplied},\n`;
-            jsonc += `    "piiScanState": "${piiScanState}",\n`;
-            jsonc += `    "piiFindings": ${pbgcPiiFindings.length}\n`;
-            jsonc += `  },\n\n`;
-            jsonc += `  "documents": [\n`;
-
-            completedItems.forEach((item, idx) => {
-                const escapedText = JSON.stringify(item.text || '');
-                const escapedName = JSON.stringify(item.name || '');
-                const escapedType = JSON.stringify(item.type || '');
-                const escapedId = JSON.stringify(item.id || '');
-                const commentName = String(item.name || '').replace(/[\r\n]/g, ' ');
-                const commentType = String(item.type || '').replace(/[\r\n]/g, ' ');
-                const wordCount = item.text ? item.text.split(/\s+/).filter(Boolean).length : 0;
-                
-                jsonc += `    {\n`;
-                jsonc += `      // [Item ${idx + 1}] File: ${commentName} (${formatBytes(item.size)})\n`;
-                jsonc += `      // Type: ${commentType} | Status: ${item.status} | Word Count: ${wordCount} words\n`;
-                jsonc += `      "id": ${escapedId},\n`;
-                jsonc += `      "name": ${escapedName},\n`;
-                jsonc += `      "path": ${JSON.stringify(item.path || item.name || '')},\n`;
-                jsonc += `      "sourceFilename": ${JSON.stringify(item.sourceFilename || item.name || '')},\n`;
-                jsonc += `      "pageNumber": ${JSON.stringify(item.pageNumber || null)},\n`;
-                jsonc += `      "extractionMethod": ${JSON.stringify(item.extractionMethod || null)},\n`;
-                jsonc += `      "mimeType": ${escapedType},\n`;
-                jsonc += `      "sizeBytes": ${Number(item.size) || 0},\n`;
-                jsonc += `      "wordCount": ${wordCount},\n`;
-                jsonc += `      "lowConfidenceWordsCount": ${item.lowConfidenceWords ? item.lowConfidenceWords.length : 0},\n`;
-                jsonc += `      "extractedText": ${escapedText}\n`;
-                jsonc += `    }${idx < completedItems.length - 1 ? ',' : ''}\n`;
+            const parts = [
+                `{\n`,
+                `  // ====================================================================\n`,
+                `  // BULK DOCUMENT STUDIO - RAW LLM PIPELINE JSONC EXPORT\n`,
+                `  // Packaged with extracted text, structure & metadata for downstream LLM schema extraction\n`,
+                `  // Structure: documents[] > pages[] > blocks[] > paragraphs[] > lines[]\n`,
+                `  // Generated: ${new Date().toLocaleString()}\n`,
+                `  // ====================================================================\n\n`,
+                `  "schemaVersion": "1.0.0",\n`,
+                `  "metadata": ${JSON.stringify(metadata, null, 2).replace(/\n/g, '\n  ')},\n\n`,
+                `  "documents": [\n`
+            ];
+            documents.forEach((doc, idx) => {
+                parts.push(`    {\n`);
+                parts.push(`      // [Document ${idx + 1}] File: ${comment(doc.name)} (${formatBytes(doc.sizeBytes)})\n`);
+                parts.push(`      // Type: ${comment(doc.mimeType)} | Pages: ${doc.pages.length} of ${doc.sourcePageCount} | Word Count: ${doc.wordCount} words\n`);
+                const { pages: docPages, ...fields } = doc;
+                for (const [key, value] of Object.entries(fields)) parts.push(`      ${JSON.stringify(key)}: ${JSON.stringify(value)},\n`);
+                // One text line for each page: indented structure would multiply the file size.
+                parts.push(`      "pages": [\n${docPages.map(p => '        ' + JSON.stringify(p)).join(',\n')}\n      ]\n`);
+                parts.push(`    }${idx < documents.length - 1 ? ',' : ''}\n`);
             });
+            parts.push(`  ]\n}\n`);
+            return parts.join('');
+        }
 
-            jsonc += `  ]\n`;
-            jsonc += `}\n`;
-            return jsonc;
+        // JSONL: one JSON document on each line. Each document has the same form as in the JSONC export.
+        function exportAsJsonl() {
+            if (!piiExportGuard()) return;
+            const documents = buildExportDocuments();
+            if (documents.length === 0) {
+                showToast('No completed results to export', 'alert-circle');
+                return;
+            }
+            downloadBlob(new Blob(documents.map(d => JSON.stringify(d) + '\n'), { type: 'application/x-ndjson;charset=utf-8' }), `batch-${getFormattedTimestamp()}.jsonl`);
+            showToast('JSONL downloaded', 'message-square-code');
         }
 
         // Open JSONC Preview Modal

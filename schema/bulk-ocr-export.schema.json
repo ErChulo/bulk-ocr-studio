@@ -1,0 +1,432 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bulk-ocr-studio:export:1.0.0",
+  "title": "Bulk OCR Studio export",
+  "description": "The full schema describes the JSONC export, after removal of the comments. Each line of the JSONL export is one #/$defs/document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "metadata",
+    "documents"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/document"
+      }
+    }
+  },
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "version",
+        "exportTimestamp",
+        "totalDocuments",
+        "totalItems",
+        "completedItems",
+        "policyReferences",
+        "piiRedactionApplied",
+        "piiScanState",
+        "piiFindings",
+        "cleanedTextOmitted"
+      ],
+      "properties": {
+        "app": {
+          "enum": [
+            "Bulk OCR Studio",
+            "Offline Bulk OCR Studio"
+          ]
+        },
+        "version": {
+          "type": "string"
+        },
+        "exportTimestamp": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "totalDocuments": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalItems": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of exported pages."
+        },
+        "completedItems": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Equal to totalItems. Kept for earlier consumers."
+        },
+        "policyReferences": {
+          "type": "string"
+        },
+        "piiRedactionApplied": {
+          "type": "boolean"
+        },
+        "piiScanState": {
+          "enum": [
+            "not_scanned",
+            "scanning",
+            "scan_failed",
+            "done"
+          ]
+        },
+        "piiFindings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cleanedTextOmitted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of paragraphs without cleaned text because of the PII check."
+        }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "id",
+        "name",
+        "path",
+        "sourceFilename",
+        "pageNumber",
+        "extractionMethod",
+        "mimeType",
+        "sizeBytes",
+        "wordCount",
+        "lowConfidenceWordsCount",
+        "lowConfidenceThreshold",
+        "extractedText",
+        "sourcePageCount",
+        "pagesNotExported",
+        "pages"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "id": {
+          "type": "string",
+          "description": "The source ID for a PDF. The item ID for other files."
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "sourceFilename": {
+          "type": "string"
+        },
+        "pageNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Page number if the document has one exported PDF page. Otherwise null."
+        },
+        "extractionMethod": {
+          "enum": [
+            "native_pdf_text",
+            "pdf_ocr",
+            "mixed",
+            null
+          ],
+          "description": "mixed: the PDF has pages of both types."
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wordCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lowConfidenceWordsCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lowConfidenceThreshold": {
+          "type": "number",
+          "description": "lowConfidence is true if confidence is less than this value."
+        },
+        "extractedText": {
+          "type": "string",
+          "description": "Raw text. An empty line separates PDF pages."
+        },
+        "sourcePageCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of pages in the source. If it is not stored: the highest known page number."
+        },
+        "pagesNotExported": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "PDF pages that are not complete or not in the queue."
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/page"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pageNumber",
+        "itemId",
+        "structureSource",
+        "blocks"
+      ],
+      "properties": {
+        "pageNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "structureSource": {
+          "enum": [
+            "ocr",
+            "pdf_text",
+            "spreadsheet",
+            "csv",
+            "text"
+          ],
+          "description": "text: the structure comes from line ends and empty lines only."
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name",
+        "paragraphs",
+        "rows"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "text",
+            "table",
+            "sheet"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Sheet name."
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraph"
+          }
+        },
+        "rows": {
+          "description": "Table rows, only if the structure is certain. The lines stay in paragraphs.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "cells"
+                ],
+                "properties": {
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "minItems": 1
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "rows": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "rows": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "paragraph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cleanedText",
+        "cleanedTextOmitted",
+        "lines"
+      ],
+      "properties": {
+        "cleanedText": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Words divided at line ends are joined. White space is uniform."
+        },
+        "cleanedTextOmitted": {
+          "enum": [
+            "pii_check",
+            null
+          ],
+          "description": "pii_check: the cleaned text shows a PII pattern that the raw text does not show."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rawText",
+        "confidence",
+        "lowConfidence",
+        "edited",
+        "bbox"
+      ],
+      "properties": {
+        "rawText": {
+          "type": "string",
+          "description": "Exact part of the raw text."
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "OCR confidence, 0 to 100. Null if the text is not from OCR or was edited."
+        },
+        "lowConfidence": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "edited": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True if a user edit or a redaction changed the line. Null if the source has no stored lines."
+        },
+        "bbox": {
+          "description": "Pixels of the processed image. PDF pages have 144 pixels for each inch.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x0",
+                "y0",
+                "x1",
+                "y1"
+              ],
+              "properties": {
+                "x0": {
+                  "type": "integer"
+                },
+                "y0": {
+                  "type": "integer"
+                },
+                "x1": {
+                  "type": "integer"
+                },
+                "y1": {
+                  "type": "integer"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

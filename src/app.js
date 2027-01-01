@@ -209,6 +209,8 @@
                             name: p.name,
                             path: p.path || p.name,
                             sourceId: p.sourceId || null,
+                            sourcePageCount: p.sourcePageCount || null,
+                            layout: p.layout || null,
                             lastModified: p.lastModified ?? null,
                             sourceFilename: p.sourceFilename || p.name,
                             pageNumber: p.pageNumber || null,
@@ -237,6 +239,8 @@
         });
 
         
+// @@include:layout.js
+
 // @@include:pii-engine.js
 
         // State management
@@ -462,6 +466,7 @@
                                 const nativeText = nativeItems.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim();
                                 const hasUsableNativeText = nativeText.length >= 30 && /[A-Za-z0-9]{3}/.test(nativeText);
                                 const viewport = page.getViewport({ scale: 2.0 });
+                                const layout = hasUsableNativeText ? layoutFromPdfItems(nativeItems, viewport, nativeText) : null;
                                 const canvas = document.createElement('canvas');
                                 const context = canvas.getContext('2d');
                                 canvas.width = viewport.width;
@@ -481,6 +486,8 @@
                                     ...source,
                                     sourceFilename: file.name,
                                     pageNumber: pageNum,
+                                    sourcePageCount: pdfDoc.numPages,
+                                    layout,
                                     extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
                                     sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
                                     size: file.size,
@@ -503,6 +510,8 @@
                                     type: itemData.type,
                                     sourceFilename: itemData.sourceFilename,
                                     pageNumber: itemData.pageNumber,
+                                    sourcePageCount: itemData.sourcePageCount,
+                                    layout,
                                     extractionMethod: itemData.extractionMethod,
                                     sourceCoordinates: itemData.sourceCoordinates,
                                     status: itemData.status,
@@ -584,7 +593,9 @@
                             const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
                             
                             let combinedText = `--- EXCEL SPREADSHEET: ${file.name} ---\n`;
+                            const layout = { kind: 'spreadsheet', sheets: [] };
                             workbook.SheetNames.forEach(sheetName => {
+                                layout.sheets.push(combinedText.length + 1);
                                 const sheet = workbook.Sheets[sheetName];
                                 const csvData = XLSX.utils.sheet_to_csv(sheet);
                                 combinedText += `\n[Sheet: ${sheetName}]\n${csvData}\n`;
@@ -613,6 +624,7 @@
                                 progress: 1,
                                 text: combinedText.trim(),
                                 lowConfidenceWords: [],
+                                layout,
                                 error: null,
                                 previewUrl
                             };
@@ -627,6 +639,7 @@
                                 status: 'completed',
                                 text: itemData.text,
                                 lowConfidenceWords: [],
+                                layout,
                                 blob: thumbFile
                             });
 
@@ -640,6 +653,7 @@
                     else if (ext === 'csv' || ext === 'txt' || ext === 'md' || file.type.startsWith('text/')) {
                         try {
                             const textContent = await file.text();
+                            const layout = ext === 'csv' ? { kind: 'csv' } : null;
                             
                             const canvas = document.createElement('canvas');
                             canvas.width = 200; canvas.height = 200;
@@ -664,6 +678,7 @@
                                 progress: 1,
                                 text: textContent.trim(),
                                 lowConfidenceWords: [],
+                                layout,
                                 error: null,
                                 previewUrl
                             };
@@ -678,6 +693,7 @@
                                 status: 'completed',
                                 text: itemData.text,
                                 lowConfidenceWords: [],
+                                layout,
                                 blob: thumbFile
                             });
 
@@ -769,6 +785,8 @@
                         name: p.name,
                         path: p.path || p.name,
                         sourceId: p.sourceId || null,
+                        sourcePageCount: p.sourcePageCount || null,
+                        layout: p.layout || null,
                         lastModified: p.lastModified ?? null,
                         sourceFilename: p.sourceFilename || p.name,
                         pageNumber: p.pageNumber || null,
@@ -795,6 +813,7 @@ previewUrl
                     document.getElementById('exportTxtBtn').removeAttribute('disabled');
                     document.getElementById('exportJsonBtn').removeAttribute('disabled');
                     document.getElementById('exportJsoncBtn').removeAttribute('disabled');
+                    document.getElementById('exportJsonlBtn').removeAttribute('disabled');
                     document.getElementById('previewJsoncModalBtn').removeAttribute('disabled');
                 }
 
@@ -862,6 +881,7 @@ previewUrl
             document.getElementById('exportTxtBtn').setAttribute('disabled', 'true');
             document.getElementById('exportJsonBtn').setAttribute('disabled', 'true');
             document.getElementById('exportJsoncBtn').setAttribute('disabled', 'true');
+            document.getElementById('exportJsonlBtn').setAttribute('disabled', 'true');
             document.getElementById('previewJsoncModalBtn').setAttribute('disabled', 'true');
             document.getElementById('queueEtaText').textContent = 'Calculating...';
             
@@ -1017,19 +1037,20 @@ previewUrl
                             const ret = await currentWorker.recognize(item.file);
                             item.text = ret && ret.data && ret.data.text ? ret.data.text.trim() : '';
                             
+                            item.layout = ret && ret.data ? layoutFromOcr(ret.data.blocks, item.text) : null;
                             if (ret && ret.data && ret.data.words) {
-                                // Words are in text order. Only white space may separate a word from the one before it.
+                                // Words are in text order, thus their positions are exact.
                                 let cursor = 0;
                                 lowConfList = ret.data.words
                                     .filter(w => w.text && w.text.trim().length > 0)
                                     .map(w => {
                                         const text = w.text.trim();
-                                        const at = item.text.indexOf(text, cursor);
-                                        const certain = at !== -1 && !item.text.slice(cursor, at).trim();
+                                        const at = nextInText(item.text, text, cursor);
+                                        const certain = at !== -1;
                                         if (certain) cursor = at + text.length;
                                         return { text, confidence: w.confidence, bbox: w.bbox, start: certain ? at : null };
                                     })
-                                    .filter(w => w.confidence < 75)
+                                    .filter(w => w.confidence < LOW_CONFIDENCE)
                                     .map(w => ({ ...w, confidence: Math.round(w.confidence) }));
                             }
                         }
@@ -1040,6 +1061,7 @@ previewUrl
                         await db.pages.update(item.id, {
                             status: 'completed',
                             text: item.text,
+                            layout: item.layout || null,
                             lowConfidenceWords: item.lowConfidenceWords
                         });
                     } catch (err) {
@@ -1048,10 +1070,12 @@ previewUrl
                         item.error = err.message || 'Processing Failed';
                         item.text = '[Extraction Failed: ' + item.error + ']';
                         item.lowConfidenceWords = [];
+                        item.layout = null;
 
                         await db.pages.update(item.id, {
                             status: 'error',
                             text: item.text,
+                            layout: null,
                             lowConfidenceWords: []
                         });
                     }
@@ -1090,6 +1114,7 @@ previewUrl
                 document.getElementById('exportTxtBtn').removeAttribute('disabled');
                 document.getElementById('exportJsonBtn').removeAttribute('disabled');
                 document.getElementById('exportJsoncBtn').removeAttribute('disabled');
+                document.getElementById('exportJsonlBtn').removeAttribute('disabled');
                 document.getElementById('previewJsoncModalBtn').removeAttribute('disabled');
                 showToast(`Batch processing completed! ${completedCount} items processed successfully.`, 'check-circle');
             }
@@ -1479,16 +1504,6 @@ previewUrl
             img.src = safePreviewUrl(item.previewUrl);
         }
 
-        // Smallest changed range between two texts: old [start, oldEnd) became new [start, newEnd).
-        function textEdit(oldText, newText) {
-            const limit = Math.min(oldText.length, newText.length);
-            let start = 0;
-            while (start < limit && oldText[start] === newText[start]) start++;
-            let tail = 0;
-            while (tail < limit - start && oldText[oldText.length - 1 - tail] === newText[newText.length - 1 - tail]) tail++;
-            return { start, oldEnd: oldText.length - tail, newEnd: newText.length - tail };
-        }
-
         // Move word positions after an edit. A word that the edit touches gets start = null: no certain position.
         function moveLowConfWords(words, oldText, edit) {
             for (const word of words) {
@@ -1520,12 +1535,13 @@ previewUrl
                 if (!uncertain) {
                     item.lowConfidenceWords = item.lowConfidenceWords.filter(w => w !== word);
                     if (corrected !== word.text) {
-                        const end = at + word.text.length;
-                        moveLowConfWords(item.lowConfidenceWords, item.text, { start: at, oldEnd: end, newEnd: at + corrected.length });
-                        item.text = item.text.slice(0, at) + corrected + item.text.slice(end);
+                        const edit = { start: at, oldEnd: at + word.text.length, newEnd: at + corrected.length };
+                        moveLowConfWords(item.lowConfidenceWords, item.text, edit);
+                        item.text = item.text.slice(0, at) + corrected + item.text.slice(edit.oldEnd);
+                        item.layout = moveLayout(item.layout, [edit], item.text);
                     }
                     if (activeInspectorId === item.id) inspectFile(item.id);
-                    db.pages.update(item.id, { text: item.text, lowConfidenceWords: item.lowConfidenceWords });
+                    db.pages.update(item.id, { text: item.text, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                     updateTokenEstimate();
                 }
             }
@@ -1558,9 +1574,11 @@ previewUrl
             const item = fileQueue.find(f => f.id === activeInspectorId);
             if (item) {
                 item.lowConfidenceWords = item.lowConfidenceWords || [];
-                moveLowConfWords(item.lowConfidenceWords, item.text || '', textEdit(item.text || '', newText));
+                const edit = textEdit(item.text || '', newText);
+                moveLowConfWords(item.lowConfidenceWords, item.text || '', edit);
+                item.layout = moveLayout(item.layout, [edit], newText);
                 item.text = newText;
-                await db.pages.update(item.id, { text: newText, lowConfidenceWords: item.lowConfidenceWords });
+                await db.pages.update(item.id, { text: newText, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                 renderResultsGrid();
                 updateTokenEstimate();
             }
@@ -1738,9 +1756,10 @@ previewUrl
             const txtBtn = document.getElementById('exportTxtBtn');
             const jsonBtn = document.getElementById('exportJsonBtn');
             const jsoncBtn = document.getElementById('exportJsoncBtn');
+            const jsonlBtn = document.getElementById('exportJsonlBtn');
             const previewBtn = document.getElementById('previewJsoncModalBtn');
             
-            [zipBtn, txtBtn, jsonBtn, jsoncBtn, previewBtn].forEach(btn => {
+            [zipBtn, txtBtn, jsonBtn, jsoncBtn, jsonlBtn, previewBtn].forEach(btn => {
                 if (!btn) return;
                 if (hasCompleted) {
                     btn.removeAttribute('disabled');
@@ -1753,56 +1772,59 @@ previewUrl
         }
 
         function generateJsoncString() {
-            const completedItems = fileQueue.filter(f => f.status === 'completed');
+            const documents = buildExportDocuments();
+            const pages = documents.flatMap(d => d.pages);
+            const metadata = {
+                app: '@@EDITION_NAME@@',
+                version: '@@VERSION@@',
+                exportTimestamp: new Date().toISOString(),
+                totalDocuments: documents.length,
+                totalItems: pages.length,
+                completedItems: pages.length,
+                policyReferences: 'IM 05-09, IM 10-03',
+                piiRedactionApplied: piiRedactionsApplied,
+                piiScanState,
+                piiFindings: pbgcPiiFindings.length,
+                cleanedTextOmitted: pages.reduce((n, p) => n + p.blocks.flatMap(b => b.paragraphs).filter(x => x.cleanedTextOmitted).length, 0)
+            };
+            const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, ' ');
 
-            let jsonc = `{\n`;
-            jsonc += `  // ====================================================================\n`;
-            jsonc += `  // BULK DOCUMENT STUDIO - RAW LLM PIPELINE JSONC EXPORT\n`;
-            jsonc += `  // Packaged with extracted text & metadata for downstream LLM schema extraction\n`;
-            jsonc += `  // Generated: ${new Date().toLocaleString()}\n`;
-            jsonc += `  // ====================================================================\n\n`;
-            jsonc += `  "metadata": {\n`;
-            jsonc += `    "app": "@@EDITION_NAME@@",\n`;
-            jsonc += `    "version": "@@VERSION@@",\n`;
-            jsonc += `    "exportTimestamp": "${new Date().toISOString()}",\n`;
-            jsonc += `    "totalItems": ${completedItems.length},\n`;
-            jsonc += `    "completedItems": ${completedItems.length},\n`;
-            jsonc += `    "policyReferences": "IM 05-09, IM 10-03",\n`;
-            jsonc += `    "piiRedactionApplied": ${piiRedactionsApplied},\n`;
-            jsonc += `    "piiScanState": "${piiScanState}",\n`;
-            jsonc += `    "piiFindings": ${pbgcPiiFindings.length}\n`;
-            jsonc += `  },\n\n`;
-            jsonc += `  "documents": [\n`;
-
-            completedItems.forEach((item, idx) => {
-                const escapedText = JSON.stringify(item.text || '');
-                const escapedName = JSON.stringify(item.name || '');
-                const escapedType = JSON.stringify(item.type || '');
-                const escapedId = JSON.stringify(item.id || '');
-                const commentName = String(item.name || '').replace(/[\r\n]/g, ' ');
-                const commentType = String(item.type || '').replace(/[\r\n]/g, ' ');
-                const wordCount = item.text ? item.text.split(/\s+/).filter(Boolean).length : 0;
-                
-                jsonc += `    {\n`;
-                jsonc += `      // [Item ${idx + 1}] File: ${commentName} (${formatBytes(item.size)})\n`;
-                jsonc += `      // Type: ${commentType} | Status: ${item.status} | Word Count: ${wordCount} words\n`;
-                jsonc += `      "id": ${escapedId},\n`;
-                jsonc += `      "name": ${escapedName},\n`;
-                jsonc += `      "path": ${JSON.stringify(item.path || item.name || '')},\n`;
-                jsonc += `      "sourceFilename": ${JSON.stringify(item.sourceFilename || item.name || '')},\n`;
-                jsonc += `      "pageNumber": ${JSON.stringify(item.pageNumber || null)},\n`;
-                jsonc += `      "extractionMethod": ${JSON.stringify(item.extractionMethod || null)},\n`;
-                jsonc += `      "mimeType": ${escapedType},\n`;
-                jsonc += `      "sizeBytes": ${Number(item.size) || 0},\n`;
-                jsonc += `      "wordCount": ${wordCount},\n`;
-                jsonc += `      "lowConfidenceWordsCount": ${item.lowConfidenceWords ? item.lowConfidenceWords.length : 0},\n`;
-                jsonc += `      "extractedText": ${escapedText}\n`;
-                jsonc += `    }${idx < completedItems.length - 1 ? ',' : ''}\n`;
+            const parts = [
+                `{\n`,
+                `  // ====================================================================\n`,
+                `  // BULK DOCUMENT STUDIO - RAW LLM PIPELINE JSONC EXPORT\n`,
+                `  // Packaged with extracted text, structure & metadata for downstream LLM schema extraction\n`,
+                `  // Structure: documents[] > pages[] > blocks[] > paragraphs[] > lines[]\n`,
+                `  // Generated: ${new Date().toLocaleString()}\n`,
+                `  // ====================================================================\n\n`,
+                `  "schemaVersion": "1.0.0",\n`,
+                `  "metadata": ${JSON.stringify(metadata, null, 2).replace(/\n/g, '\n  ')},\n\n`,
+                `  "documents": [\n`
+            ];
+            documents.forEach((doc, idx) => {
+                parts.push(`    {\n`);
+                parts.push(`      // [Document ${idx + 1}] File: ${comment(doc.name)} (${formatBytes(doc.sizeBytes)})\n`);
+                parts.push(`      // Type: ${comment(doc.mimeType)} | Pages: ${doc.pages.length} of ${doc.sourcePageCount} | Word Count: ${doc.wordCount} words\n`);
+                const { pages: docPages, ...fields } = doc;
+                for (const [key, value] of Object.entries(fields)) parts.push(`      ${JSON.stringify(key)}: ${JSON.stringify(value)},\n`);
+                // One text line for each page: indented structure would multiply the file size.
+                parts.push(`      "pages": [\n${docPages.map(p => '        ' + JSON.stringify(p)).join(',\n')}\n      ]\n`);
+                parts.push(`    }${idx < documents.length - 1 ? ',' : ''}\n`);
             });
+            parts.push(`  ]\n}\n`);
+            return parts.join('');
+        }
 
-            jsonc += `  ]\n`;
-            jsonc += `}\n`;
-            return jsonc;
+        // JSONL: one JSON document on each line. Each document has the same form as in the JSONC export.
+        function exportAsJsonl() {
+            if (!piiExportGuard()) return;
+            const documents = buildExportDocuments();
+            if (documents.length === 0) {
+                showToast('No completed results to export', 'alert-circle');
+                return;
+            }
+            downloadBlob(new Blob(documents.map(d => JSON.stringify(d) + '\n'), { type: 'application/x-ndjson;charset=utf-8' }), `batch-${getFormattedTimestamp()}.jsonl`);
+            showToast('JSONL downloaded', 'message-square-code');
         }
 
         // Open JSONC Preview Modal

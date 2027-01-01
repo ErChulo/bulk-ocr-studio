@@ -1,0 +1,106 @@
+// Offsets, edits, tables and cleaned text of the structure export, in both editions.
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs'),vm=require('node:vm');
+const validate=new (require('ajv/dist/2020').default)({strict:true,allowUnionTypes:true,allErrors:true}).compile(JSON.parse(fs.readFileSync('schema/bulk-ocr-export.schema.json','utf8')));
+const word=(text,x0,x1)=>({text,bbox:{x0,y0:0,x1,y1:20}});
+const ocr=(rows,{confidence=96,blocks=1}={})=>{ // rows: strings or [[text,x0,x1],...]
+ const lines=rows.map((r,i)=>{const words=(typeof r==='string'?r.split(' ').map((t,k)=>[t,k*60,k*60+50]):r).flatMap(([t,x0,x1])=>{const parts=t.split(' ');return parts.map((p,k)=>word(p,x0+k*(x1-x0)/parts.length,x0+(k+1)*(x1-x0)/parts.length-2));});
+  return {text:words.map(w=>w.text).join(' ')+'\n',confidence,bbox:{x0:words[0].bbox.x0,y0:i*40,x1:words.at(-1).bbox.x1,y1:i*40+20},words};});
+ const size=Math.ceil(lines.length/blocks);const list=[];for(let i=0;i<lines.length;i+=size)list.push({paragraphs:[{lines:lines.slice(i,i+size)}]});
+ return {blocks:list,text:lines.map(l=>l.text).join('').trim()};};
+for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
+ const html=fs.readFileSync(edition,'utf8');const code=html.slice(html.indexOf('        // Document structure: pages -> blocks'),html.indexOf('        // State management'));
+ const c=vm.createContext({fileQueue:[],console});vm.runInContext(code,c);const js=x=>JSON.parse(JSON.stringify(x));
+ const page=(text,layout)=>{const p=js(c.exportPage({id:'x',text,layout}));
+  c.fileQueue=[{id:'x',status:'completed',text,layout}];const docs=js(c.buildExportDocuments());
+  assert(validate({schemaVersion:'1.0.0',metadata:{app:'Bulk OCR Studio',version:'v',exportTimestamp:'2026-01-01T00:00:00.000Z',totalDocuments:1,totalItems:1,completedItems:1,policyReferences:'',piiRedactionApplied:false,piiScanState:'done',piiFindings:0,cleanedTextOmitted:0},documents:docs}),JSON.stringify(validate.errors));
+  // All text is exported, in order, and each line is an exact part of it.
+  let at=0;for(const l of lines(p)){const found=text.indexOf(l.rawText,at);assert(found!==-1&&!text.slice(at,found).trim(),`line ${l.rawText}`);at=found+l.rawText.length;}assert.equal(text.slice(at).trim(),'');
+  return p;};
+ const lines=p=>p.blocks.flatMap(b=>b.paragraphs.flatMap(x=>x.lines));const raw=p=>lines(p).map(l=>l.rawText);const rows=b=>b.rows&&b.rows.map(r=>r.cells);
+ const t=(name,f)=>test(`${edition}: ${name}`,f);
+ const table=[[['Name',0,80],['Year',300,360],['Amount',600,700]],[['Alpha',0,90],['1999',300,360],['1,234.56',590,700]],[['Gamma Ray',0,150],['2003',300,360],['45.10',630,700]]];
+
+ t('OCR lines keep confidence; the threshold marks lines',()=>{
+  const d=ocr(['first line','second line']);d.blocks[0].paragraphs[0].lines[1].confidence=74.94;
+  const p=page(d.text,js(c.layoutFromOcr(d.blocks,d.text)));assert.equal(p.structureSource,'ocr');
+  assert.deepEqual(lines(p).map(l=>[l.rawText,l.confidence,l.lowConfidence,l.edited]),[['first line',96,false,false],['second line',74.9,true,false]]);
+  assert.deepEqual(lines(p)[1].bbox,{x0:0,y0:40,x1:108,y1:60});
+  assert.equal(c.layoutFromOcr(d.blocks,d.text+' extra'),null);assert.equal(c.layoutFromOcr(d.blocks,'other'),null);
+ });
+ t('a certain table gives rows and cells; its lines stay',()=>{
+  const d=ocr(['Some prose before the table',...table,'Prose after']);const layout=js(c.layoutFromOcr(d.blocks,d.text));const p=page(d.text,layout);
+  assert.deepEqual(p.blocks.map(b=>b.type),['text','table','text']);assert.deepEqual(rows(p.blocks[1]),[['Name','Year','Amount'],['Alpha','1999','1,234.56'],['Gamma Ray','2003','45.10']]);
+  assert.deepEqual(p.blocks[1].paragraphs[0].lines.map(l=>l.rawText),['Name Year Amount','Alpha 1999 1,234.56','Gamma Ray 2003 45.10']);
+  assert(!/"(text|words|height)":/.test(JSON.stringify(layout)),'the stored layout has no text');assert(!JSON.stringify(layout).includes('Alpha'));
+ });
+ t('no table if the structure is not certain',()=>{
+  const cases={'two rows':table.slice(0,2),'unequal cell count':[table[0],table[1],table[2].slice(0,2)],
+   'two columns of prose':Array.from({length:5},(_,i)=>[[`left column prose text ${'ab'[i%2]}`,0,400],['right column prose text',480,900]]),
+   'columns not aligned':[table[0],table[1],[['x',100,180],['5',450,500],['7',800,900]]],'small gaps':table.map(r=>r.map(([t],i)=>[t,i*90,i*90+80]))};
+  for(const [name,r] of Object.entries(cases)){const d=ocr(r);const p=page(d.text,js(c.layoutFromOcr(d.blocks,d.text)));assert.deepEqual(p.blocks.map(b=>b.type),['text'],name);assert.equal(lines(p).length,r.length);}
+ });
+ t('a word divided at a line end is joined, also across OCR paragraphs; digits are not',()=>{
+  const d=ocr(['benefit state-','ment of 2001-','2002 plan','Smith-','Jones   x']);const L=d.blocks[0].paragraphs[0].lines;d.blocks[0].paragraphs=L.map(l=>({lines:[l]}));
+  const p=page(d.text,js(c.layoutFromOcr(d.blocks,d.text)));
+  assert.deepEqual(p.blocks[0].paragraphs.map(x=>x.cleanedText),['benefit statement of 2001-','2002 plan','Smith-','Jones x']);
+  assert.deepEqual(raw(p),d.text.split('\n'));assert.equal(page('co\u00ad\noperate\tnow').blocks[0].paragraphs[0].cleanedText,'cooperate now');
+ });
+ t('cleaned text that shows new PII is omitted; known PII is not new',()=>{
+  const p=page('mail joe@exam-\nple.com now\n\nother  text\n\nSSN: 123-45-6789\nand  SSN: 234-56-\n7890');
+  assert.deepEqual(p.blocks.map(b=>[b.paragraphs[0].cleanedText,b.paragraphs[0].cleanedTextOmitted]).slice(0,2),[[null,'pii_check'],['other text',null]]);
+  const q=page('SSN: 123-45-6789\nand  more');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'SSN: 123-45-6789 and more');
+ });
+ t('random edits keep all text, never old text, and mark touched lines only',()=>{
+  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
+  for(let round=0;round<400;round++){
+   const d=ocr(['alpha one two',...table,'omega five six','last line']);let text=d.text,layout=js(c.layoutFromOcr(d.blocks,d.text));
+   for(let k=0;k<4;k++){
+    const a=rnd(text.length+1),b=Math.min(text.length,a+rnd(25));const put=['','Z','new\nline','[REDACTED_SSN]','\n','  '][rnd(6)];
+    const next=text.slice(0,a)+put+text.slice(b);layout=js(c.moveLayout(layout,[c.textEdit(text,next)],next));text=next;
+    const p=page(text,layout);assert.equal(p.structureSource,'ocr',JSON.stringify([text,layout]));
+    for(const l of lines(p)){assert.equal(l.edited,l.confidence===null);if(!l.edited)assert(d.text.split('\n').includes(l.rawText),l.rawText);}
+   }
+  }
+ });
+ t('redaction moves the layout: several values, a value across two lines, a full line, a table cell',()=>{
+  const d=ocr(['SSN 123-45-6789 and 123-45-6789','keep me','end 5','6 start','123-45-6789',...table]);const layout=js(c.layoutFromOcr(d.blocks,d.text));
+  const f=(match,type)=>({match,type,action:'redact',status:'resolved'});const edits=[];
+  const text=c.redactReviewedText(d.text,[f('123-45-6789','SSN'),f('5\n6','X'),f('1,234.56','AMT')],edits);const p=page(text,js(c.moveLayout(layout,edits,text)));
+  assert.equal(p.structureSource,'ocr');assert.deepEqual(raw(p).slice(0,5),['SSN [REDACTED_SSN] and [REDACTED_SSN]','keep me','end [REDACTED_X]','start','[REDACTED_SSN]']);
+  assert.deepEqual(lines(p).map(l=>l.edited),[true,false,true,true,true,false,true,false]);assert.deepEqual(rows(p.blocks[1])[1],['Alpha','1999','[REDACTED_AMT]']);
+ });
+ t('a layout that does not fit the text is not used',()=>{
+  const d=ocr(['one two','three']);const layout=js(c.layoutFromOcr(d.blocks,d.text));
+  const p=page('SSN other text\n\nnew',layout);assert.equal(p.structureSource,'text');assert.equal(lines(p)[0].confidence,null);
+ });
+ t('CSV: quotes, delimiters, and uncertain files',()=>{
+  const csv=s=>page(s,{kind:'csv'}).blocks[0];
+  assert.deepEqual(rows(csv('a,b\n"x, ""y""\nz",2\r\n,3')),[['a','b'],['x, "y"\nz','2'],['','3']]);assert.deepEqual(rows(csv('a;b\n1,5;2')),[['a','b'],['1,5','2']]);assert.deepEqual(rows(csv('a\tb\n1\t2')),[['a','b'],['1','2']]);
+  for(const s of ['a,b\n1','a,b\n"1,2','a,b\n"1"x,2','one\ntwo','a,b;c\n1,2;3']){const b=csv(s);assert.equal(b.type,'text',s);assert.equal(b.rows,null);}
+  assert.deepEqual(page('',{kind:'csv'}).blocks,[]);
+ });
+ t('spreadsheet: one block for each sheet, also if a cell looks like a sheet title',()=>{
+  const text='--- EXCEL SPREADSHEET: f.xlsx ---\n\n[Sheet: One]\na,b\n"x\n[Sheet: Fake]",2\n\n\n[Sheet: Two]\nonly\n\n\n[Sheet: Empty]';
+  const layout={kind:'spreadsheet',sheets:[text.indexOf('[Sheet: One'),text.indexOf('[Sheet: Two'),text.indexOf('[Sheet: Empty')]};
+  const p=page(text,layout);assert.deepEqual(p.blocks.map(b=>[b.type,b.name]),[['text',null],['sheet','One'],['sheet','Two'],['sheet','Empty']]);
+  assert.deepEqual(rows(p.blocks[1]),[['a','b'],['x\n[Sheet: Fake]','2']]);assert.equal(p.blocks[2].rows,null);
+  const next=text.replace('f.xlsx','[REDACTED_SSN]');assert.deepEqual(page(next,js(c.moveLayout(layout,[c.textEdit(text,next)],next))).blocks.slice(1),p.blocks.slice(1));
+ });
+ t('plain text: one block for each paragraph',()=>{
+  const p=page('one\r\ntwo\r\n\r\n  three\n \nfour');assert.deepEqual(p.blocks.map(b=>b.paragraphs[0].lines.map(l=>l.rawText)),[['one','two'],['  three'],['four']]);assert(lines(p).every(l=>l.confidence===null&&l.lowConfidence===null));
+ });
+ t('PDF text items give lines, paragraphs and a table',()=>{
+  const at=(str,x,y,width=str.length*5)=>({str,transform:[10,0,0,10,x,y],width,height:10});
+  const items=[at('First',50,700),at('line',80,700),at('second  line',50,688),at('New paragraph',50,650),...[['Name','1','2'],['B','3','4'],['C','5','6']].flatMap((r,i)=>r.map((s,k)=>at(s,50+k*100,600-i*12,20)))];
+  const text=items.map(x=>x.str).join(' ').replace(/\s+/g,' ').trim();const view={convertToViewportPoint:(x,y)=>[2*x,2*(800-y)]};
+  const p=page(text,js(c.layoutFromPdfItems(items,view,text)));assert.equal(p.structureSource,'pdf_text');
+  assert.deepEqual(p.blocks.map(b=>[b.type,...b.paragraphs.flatMap(x=>x.lines.map(l=>l.rawText))]),[['text','First line','second line'],['text','New paragraph'],['table','Name 1 2','B 3 4','C 5 6']]);
+  assert.deepEqual(lines(p)[0].bbox,{x0:100,y0:180,x1:200,y1:200});assert.deepEqual(rows(p.blocks[2])[1],['B','3','4']);
+ });
+ t('PDF pages are one document; missing pages are listed; other items stay separate',()=>{
+  const pg=(n,extra={})=>({id:'p'+n,name:`s.pdf (p. ${n})`,path:'a/s.pdf',sourceFilename:'s.pdf',pageNumber:n,status:'completed',text:'t'+n,size:9,sourceId:'S',sourcePageCount:5,extractionMethod:'pdf_ocr',...extra});
+  c.fileQueue=[pg(3),pg(1),pg(2,{status:'error'}),pg(1,{id:'q',path:'b/s.pdf',sourceId:'T',sourcePageCount:1}),{id:'i',name:'i.txt',status:'completed',text:'x'},{id:'j',name:'i.txt',status:'completed',text:'y'}];
+  const docs=js(c.buildExportDocuments());assert.deepEqual(docs.map(d=>[d.id,d.name,d.pageNumber,d.extractedText,d.pages.map(p=>p.itemId),d.sourcePageCount,d.pagesNotExported]),
+   [['S','s.pdf',null,'t1\n\nt3',['p1','p3'],5,[2,4,5]],['T','s.pdf',1,'t1',['q'],1,[]],['i','i.txt',null,'x',['i'],1,[]],['j','i.txt',null,'y',['j'],1,[]]]);
+ });
+}

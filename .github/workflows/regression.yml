@@ -17,7 +17,7 @@ jobs:
       - name: Regenerate both editions and reject drift from src/
         run: |
           python3 scripts/build_editions.py
-          git diff --exit-code -- bulk-ocr-app/index.html o-bulk-ocr-studio/index.html
+          git diff --exit-code -- bulk-ocr-app/index.html o-bulk-ocr-studio/index.html o-bulk-ocr-studio/bulk-ocr-export.schema.json
       - name: Unit and static checks
         run: |
           npm run test:unit
@@ -103,7 +103,7 @@ jobs:
       - name: Test both editions and compare results
         env:
           BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
-        run: npx playwright test tests/e2e/editions.spec.cjs tests/e2e/intake.spec.cjs
+        run: npx playwright test tests/e2e/editions.spec.cjs tests/e2e/intake.spec.cjs tests/e2e/structure.spec.cjs
       - name: Run the existing regression on the CDN edition
         if: success() || failure()
         env:
