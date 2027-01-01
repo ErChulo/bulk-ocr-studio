@@ -1,0 +1,1770 @@
+{
+  "format": 1,
+  "notices": [
+    {
+      "component": "Lucide-1.28.0-ISC",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "Lucide-1.28.0-ISC.txt",
+      "offset": 0,
+      "length": 3208,
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "Mammoth-1.6.0-BSD-2-Clause",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "Mammoth-1.6.0-BSD-2-Clause.txt",
+      "offset": 0,
+      "length": 1307,
+      "sha256": "6663bbd049205d38a496ccacb412a151980b444627d38de218b3b809aef330f1",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "PDF.js-3.11.174-Apache-2.0",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "PDF.js-3.11.174-Apache-2.0.txt",
+      "offset": 0,
+      "length": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "SheetJS-0.18.5-Apache-2.0",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "SheetJS-0.18.5-Apache-2.0.txt",
+      "offset": 0,
+      "length": 11355,
+      "sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "Tesseract-tessdata-Apache-2.0",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "Tesseract-tessdata-Apache-2.0.txt",
+      "offset": 0,
+      "length": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "Tesseract.js-5.1.1-Apache-2.0",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "Tesseract.js-5.1.1-Apache-2.0.txt",
+      "offset": 0,
+      "length": 11357,
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "Tesseract.js-core-5.1.1-Apache-2.0",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "Tesseract.js-core-5.1.1-Apache-2.0.txt",
+      "offset": 0,
+      "length": 11358,
+      "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "zip.js-2.8.36-BSD-3-Clause",
+      "license": "see original notice",
+      "source": "Existing notice; corresponding direct bundle verified against original package/provenance inventory",
+      "file": "zip.js-2.8.36-BSD-3-Clause.txt",
+      "offset": 0,
+      "length": 1501,
+      "sha256": "1b7ebc8d7889ed25491484ab2b102370742ca6c0b26650a0c62cc2269b579b84",
+      "qualification": "direct package notice"
+    },
+    {
+      "component": "base64-js@1.5.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz (LICENSE); tarball SHA-256 b1b7a945b52685269083425216d6597e33d97bf21699d656e92fdb3eb5210a85",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 195,
+      "length": 1081,
+      "sha256": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "bmp-js@0.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/bmp-js/-/bmp-js-0.1.0.tgz (LICENSE); tarball SHA-256 2fcd95c52df269b230ee622cbae00ed1d576b6bbc15af7042ce7ca7600efdd89",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 1463,
+      "length": 1077,
+      "sha256": "9f165f5bd2b462122cacb8c6dc32028be1abb4d8ad0322e9a332f30b2ebdb833",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "buffer@6.0.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/buffer/-/buffer-6.0.3.tgz (LICENSE); tarball SHA-256 555b6f49224afcf6b2c5a9aea7cd34a7f443f395b10532bc5580022d57aa51f5",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 2727,
+      "length": 1106,
+      "sha256": "06bafa45fdad2579ba0e43b0c9b2c6290287c99c4203c300254a462b38a307f6",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "idb-keyval@6.2.0",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/idb-keyval/-/idb-keyval-6.2.0.tgz (LICENCE); tarball SHA-256 a745e568261b254bbbba29b6f6cbcfd372376593378936a092750f4bfd26194f",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 4039,
+      "length": 555,
+      "sha256": "20c27d6339619eeb3113cb865d4e98a3f559e52964fc75caea9cb5fa72674565",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "ieee754@1.2.1",
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/ieee754/-/ieee754-1.2.1.tgz (LICENSE); tarball SHA-256 8ef14b9b397e339db89db97881fb714f49319d8f0eb1275901f45567b28f9dac",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 4793,
+      "length": 1465,
+      "sha256": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "is-electron@2.2.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-electron/-/is-electron-2.2.2.tgz (LICENSE); tarball SHA-256 e3491fc018fc80fc20bf2dc198983c6283e3be203461de5f312149353cc5944a",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 6460,
+      "length": 1081,
+      "sha256": "204a107dc498856f1ba3d83e3e338ea0afada874af9bdc72f019dc2eb7006773",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "is-url@1.2.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-url/-/is-url-1.2.4.tgz (LICENSE-MIT); tarball SHA-256 405c35f4f482de299df33c8d0169f454f77e92be69cd8a6521c64977bf2398f9",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 7732,
+      "length": 1036,
+      "sha256": "80957b522b0ea4ce24290953d74d818220c804d1f42cad02b8d7da1c12ce1fc1",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "regenerator-runtime@0.13.11",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.13.11.tgz (LICENSE); tarball SHA-256 96a0a849ceb83d2cd717d775dc60ddb7c2384564f76a75d0d1e6849af04c2b8c",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 8998,
+      "length": 1080,
+      "sha256": "51887a3d47051ac2fce1210562e5b9fe0830a8a8fabeb272c2d586eeb18a05fd",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "wasm-feature-detect@1.2.11",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/wasm-feature-detect/-/wasm-feature-detect-1.2.11.tgz (LICENSE); tarball SHA-256 4d9b642c8bf49a2121b711371914b994cabfdf6b64ea926546f15c470e38bd2c",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 10313,
+      "length": 11542,
+      "sha256": "45286bffeeb04f5707bb3cd7e079bf7f0db91d17596fb7401736e03e516500cf",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "zlibjs@0.3.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/zlibjs/-/zlibjs-0.3.1.tgz (LICENSE); tarball SHA-256 f0f47a703ce0ec4f254c1ae5da122cb02cc8048088d8064eb793a1c60d78521b",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 22042,
+      "length": 1222,
+      "sha256": "131afe3f7bdce1698beb292fb8de1a968de01bce876122a60ef5db230471c866",
+      "qualification": "exact source-map match"
+    },
+    {
+      "component": "tesseract.min.js.LICENSE.txt",
+      "license": "upstream extracted notices",
+      "source": "tesseract.js@5.1.1 npm dist/tesseract.min.js.LICENSE.txt",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 23402,
+      "length": 149,
+      "sha256": "cdf963ced7d25a0f98901a547647b4d6e2dbe0197fd78c87a059a87b0e542fe2",
+      "qualification": "source notice"
+    },
+    {
+      "component": "worker.min.js.LICENSE.txt",
+      "license": "upstream extracted notices",
+      "source": "tesseract.js@5.1.1 npm dist/worker.min.js.LICENSE.txt",
+      "file": "Tesseract.js-5.1.1-bundled-components.txt",
+      "offset": 23683,
+      "length": 466,
+      "sha256": "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac",
+      "qualification": "source notice"
+    },
+    {
+      "component": "@xmldom/xmldom@0.8.6",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@xmldom/xmldom/-/xmldom-0.8.6.tgz (LICENSE); tarball SHA-256 df6fce876473e4582e38d1683876b8a65affb3c635f0dce3d1feb8b5bd3c8836",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 202,
+      "length": 1298,
+      "sha256": "4da724fc305d81606b245b324d4d2586916b9d248b23d82183df753ace0fdf71",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "base64-js@1.5.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz (LICENSE); tarball SHA-256 b1b7a945b52685269083425216d6597e33d97bf21699d656e92fdb3eb5210a85",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 1696,
+      "length": 1081,
+      "sha256": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "bluebird@3.4.7",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/bluebird/-/bluebird-3.4.7.tgz (LICENSE); tarball SHA-256 e9228ac32d28024336b2a7fdcae689344165ff5d9fdcb8dc65af14444bd2e2dd",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 2970,
+      "length": 1086,
+      "sha256": "bd92858f2261ae179cd4c4f56aaa6fa628dee927cc33808044bd7f676198c0fc",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "buffer@4.9.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/buffer/-/buffer-4.9.1.tgz (LICENSE); tarball SHA-256 186d0c8a8ded6ded2b5166d90a927d9084dc2d65459c0a349bb040ac2eb389a6",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 4243,
+      "length": 1106,
+      "sha256": "06bafa45fdad2579ba0e43b0c9b2c6290287c99c4203c300254a462b38a307f6",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "ieee754@1.1.8",
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/ieee754/-/ieee754-1.1.8.tgz (LICENSE); tarball SHA-256 a0dd51ee2de6ab8ad452e829ece19bcfc5fdb796502051ec8d533adc9cba1b31",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 5548,
+      "length": 1506,
+      "sha256": "6d5ef6dcbcc2d08589c716a674536afe8a23ac2499a814afb5b14b39cc415126",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "inherits@2.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/inherits/-/inherits-2.0.1.tgz (LICENSE); tarball SHA-256 e0d5493f8142aff09125344665a90a8227b9a3ffa4bb8d086d0fb471c00deb29",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 7247,
+      "length": 749,
+      "sha256": "5ffe28e7ade7d8f10d85d5337a73fd793dac5c462fb9a28fbf8c5046c7fbca3b",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "isarray@1.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/isarray/-/isarray-1.0.0.tgz (LICENSE-from-README.md); tarball SHA-256 e23c76f14f5222e07e39d89858b61e8e33f96956de9e0df3659cbdf8db950c87",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 8201,
+      "length": 1108,
+      "sha256": "66aa9feab8bb39aceebd69f2a357015d57ceab486d3c7a19ff8d3d4110a6d101",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "jszip@3.7.1",
+      "license": "(MIT OR GPL-3.0-or-later)",
+      "source": "https://registry.npmjs.org/jszip/-/jszip-3.7.1.tgz (LICENSE.markdown); tarball SHA-256 7ac88dbebbfb5de3ad37cd263324481f0372210a336d7dd2ede0b186a6eb5b33",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 9524,
+      "length": 33738,
+      "sha256": "14450c78405ad2a2173e25740b56406556779149df9c4c83523a8c63d0686210",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "lop@0.4.1",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/lop/-/lop-0.4.1.tgz (LICENSE); tarball SHA-256 044365a154df24441839646787577a839e8a5d946c84305b332ebe6a3daf3a4c",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 43449,
+      "length": 1307,
+      "sha256": "6663bbd049205d38a496ccacb412a151980b444627d38de218b3b809aef330f1",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "option@0.2.4",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/option/-/option-0.2.4.tgz (LICENSE); tarball SHA-256 0c6ef87c6b17166f3b4a926309fcdfe453a2d05e21b443e9d34da8a4a079712b",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 44952,
+      "length": 1307,
+      "sha256": "6663bbd049205d38a496ccacb412a151980b444627d38de218b3b809aef330f1",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "path-browserify@0.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/path-browserify/-/path-browserify-0.0.0.tgz (LICENSE); tarball SHA-256 0b5e658c29cd602879ea50a9edae38e392fe8de5a5600da39be114f69dd0d2f5",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 46473,
+      "length": 1073,
+      "sha256": "435a6722c786b0a56fbe7387028f1d9d3f3a2d0fb615bb8fee118727c3f59b7b",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "process@0.11.9",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/process/-/process-0.11.9.tgz (LICENSE); tarball SHA-256 dea1a4481f59f7d837769bc5033fcc7e56aea6669c00640a575f61619c0642ef",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 47738,
+      "length": 1098,
+      "sha256": "59a400d04c5078579acc27ddd6452c1bdf763f9506e01364700935fbb1a7c91b",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "underscore@1.13.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/underscore/-/underscore-1.13.1.tgz (LICENSE); tarball SHA-256 223b9ca7be6f44992350bce5e1f411225bf4719b5c695970b6b98ac624f63a0a",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 49037,
+      "length": 1139,
+      "sha256": "708bd87d08b48ffd427ee2717fe76efeb63c09c5bdf64e3dae4674e20986bc6c",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "util@0.10.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/util/-/util-0.10.3.tgz (LICENSE); tarball SHA-256 88033ac0a981b3c3919d7bf21e9808d0a2903c331688e4122bdd32eeea3dd6d0",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 50359,
+      "length": 1096,
+      "sha256": "6239c6144c31e58cf925c34483606969c555574d64ffa96518ab5d7f45c75d43",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "xmlbuilder@10.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/xmlbuilder/-/xmlbuilder-10.0.0.tgz (LICENSE); tarball SHA-256 411ae7cbdc686cd51d06ddb635713226b6ba38fa330b0599741a390954a00396",
+      "file": "Mammoth-1.6.0-bundled-components.txt",
+      "offset": 51656,
+      "length": 1080,
+      "sha256": "8ad16994acb18814fcd2ff6d0b559906b842047b995baf33fd0c55e4d24cbac8",
+      "qualification": "upstream unminified browser bundle module header"
+    },
+    {
+      "component": "pako@1.0.5",
+      "license": "(MIT AND Zlib)",
+      "source": "https://registry.npmjs.org/pako/-/pako-1.0.5.tgz (LICENSE); tarball SHA-256 6d7efd8e218516a28d5521c8f20446045107486d93afc55eff9b7eb3042ef2be",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 191,
+      "length": 1104,
+      "sha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "lie@3.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/lie/-/lie-3.3.0.tgz (license.md); tarball SHA-256 2db8461cd4a10e2fc3588c8c55da34d33465ff81cc19c72416bbcaec7ee6a36e",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 1476,
+      "length": 1084,
+      "sha256": "5c81b0caa98593408b03125efa25efe622341ed87ae55561968828cd887d64a4",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "immediate@3.0.6",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/immediate/-/immediate-3.0.6.tgz (LICENSE.txt); tarball SHA-256 98c792f39650b00818c05dcc407902034dc4092f368596b37658d44f28739d11",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 2760,
+      "length": 1115,
+      "sha256": "809e66de579fb7d92503848bbe6d1f348f4f6521a71e5d294fe7cc0c87a3b4ff",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "readable-stream@2.3.6",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/readable-stream/-/readable-stream-2.3.6.tgz (LICENSE); tarball SHA-256 0f205b60dc0fb300f05bbbf1d1583b3f87cca8cecc0b6a8673910c9519c45c77",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 4089,
+      "length": 2337,
+      "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "core-util-is@1.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/core-util-is/-/core-util-is-1.0.2.tgz (LICENSE); tarball SHA-256 a4a44dab6579ede3e06ade58d26f8fd642eae09153fd59c608fcb7951a499398",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 6631,
+      "length": 1077,
+      "sha256": "33b734d60042d0fe0c92dd1fc1e874193a1c899ec3e276a2eb935d2d0bf5b710",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "safe-buffer@5.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.1.1.tgz (LICENSE); tarball SHA-256 0c1447202230c905a611cfbd4c6d834ffcd1f598dadcbc8d5be74826e5e3b171",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 7910,
+      "length": 1081,
+      "sha256": "c7cc929b57080f4b9d0c6cf57669f0463fc5b39906344dfc8d3bc43426b30eac",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "string_decoder@0.10.31",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/string_decoder/-/string_decoder-0.10.31.tgz (LICENSE); tarball SHA-256 3e6e6ffeafe6157eb2278a909afc0b845234b13446dca8a9518c2b79b9c22086",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 9206,
+      "length": 1076,
+      "sha256": "21a82bbee91262a076c2e34533d51d73475d55e889f1c42cf884c86b2a0d5773",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "process-nextick-args@1.0.7",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/process-nextick-args/-/process-nextick-args-1.0.7.tgz (license.md); tarball SHA-256 674cb3ba253e3b6ba221d0558ee9e0814799e121f4df8bec1a91fbb270b550ae",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 10514,
+      "length": 1064,
+      "sha256": "ecdccbcf39024f624ded480c01c0b25458e1eca8f26ecf040933865ce56d9a4f",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "util-deprecate@1.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz (LICENSE); tarball SHA-256 79a1de983c1b393180c47456d6b73caab278a00ea6e37d5c6675f2dcdec2a3e5",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 11789,
+      "length": 1102,
+      "sha256": "0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7",
+      "qualification": "JSZip v3.7.1 source-lock candidate; internal mini-bundle has no map"
+    },
+    {
+      "component": "giflib@fa37672085ce4b3d62c51627ab3c8cf2dda8009a",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/mirrorer/giflib/blob/fa37672085ce4b3d62c51627ab3c8cf2dda8009a/COPYING",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 187,
+      "length": 1088,
+      "sha256": "0c9b7990ecdca88b676db232c226548ac408b279f550d424d996f0d83591dd8e",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "leptonica@4af068b56a9674da915debea4ed7e1b9885b17e8",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/DanBloomberg/leptonica/blob/4af068b56a9674da915debea4ed7e1b9885b17e8/leptonica-license.txt",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 1487,
+      "length": 1521,
+      "sha256": "87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "libjpeg@6c0fcb8ddee365e7abc4d332662b06900612e923",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/LuaDist/libjpeg/blob/6c0fcb8ddee365e7abc4d332662b06900612e923/README",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 3196,
+      "length": 19110,
+      "sha256": "c791da525733040e622ed257c7b096b8f5191b332604ead0c6bc2b54cbd8e0d1",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "libpng@a37d4836519517bdce6cb9d956092321eca3e73b",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/glennrp/libpng/blob/a37d4836519517bdce6cb9d956092321eca3e73b/LICENSE",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 22493,
+      "length": 5345,
+      "sha256": "33ba4e187d8b0c8d7ab2bc2e522bb095219e03089e9aa0122b4fb9eb2b7de82b",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "libwebp@20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/webmproject/libwebp/blob/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/COPYING",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 28031,
+      "length": 1496,
+      "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "libwebp@20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/webmproject/libwebp/blob/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/PATENTS",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 29720,
+      "length": 1436,
+      "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "openlibm@ae2d91698508701c83cab83714d42a1146dccf85",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/JuliaMath/openlibm/blob/ae2d91698508701c83cab83714d42a1146dccf85/LICENSE.md",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 31352,
+      "length": 5857,
+      "sha256": "b1843fbf5b03f519a5f0a44fce751bdd1022ae7148614923f9d6293e17a18b17",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "tesseract@e20b1c6553c8f68c4bbff1feef0a64064959a427",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/Balearica/tesseract/blob/e20b1c6553c8f68c4bbff1feef0a64064959a427/LICENSE",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 37404,
+      "length": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "zlib@21767c654d31d2dccdde4330529775c6c5fd5389",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/madler/zlib/blob/21767c654d31d2dccdde4330529775c6c5fd5389/README",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 48943,
+      "length": 5368,
+      "sha256": "fc2c3368901700f0acdeb1d8afeaca5923296768ec6824ecdf627aac396001fd",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "emscripten@3.1.38",
+      "license": "see exact upstream notice",
+      "source": "https://github.com/emscripten-core/emscripten/blob/3.1.38/LICENSE",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 54446,
+      "length": 5093,
+      "sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86",
+      "qualification": "core v5.1.1 build script / pinned submodule; Emscripten toolchain pinned"
+    },
+    {
+      "component": "libtiff@b51bb157123264e26d34c09cc673d213aea61fc7",
+      "license": "libtiff permissive",
+      "source": "https://gitlab.com/libtiff/libtiff/-/blob/b51bb157123264e26d34c09cc673d213aea61fc7/COPYRIGHT",
+      "file": "Tesseract-core-5.1.1-native-components.txt",
+      "offset": 59725,
+      "length": 1146,
+      "sha256": "fbd6fed7938541d2c809c0826225fc85e551fdbfa8732b10f0c87e0847acafd7",
+      "qualification": "core build script / pinned submodule"
+    },
+    {
+      "component": "zlib-streams@e6fd979ae7f9075f447775556b877c2131ddf90f",
+      "license": "BSD-3-Clause",
+      "source": "@zip.js/zip.js@2.8.36/lib/core/streams/zlib-wasm/zlib-streams.js header (matched WASM upstream commit e6fd979ae7f9075f447775556b877c2131ddf90f)",
+      "file": "zip.js-2.8.36-bundled-components.txt",
+      "offset": 235,
+      "length": 1442,
+      "sha256": "f6e31295166201cded74a0311fb97f278e09f975c55c5930f456343f3dceb571",
+      "qualification": "upstream distribution byte match"
+    },
+    {
+      "component": "zlib-streams-ts@a4af77d6dc83c15dd59e539b0497aa68992daada",
+      "license": "MIT",
+      "source": "https://github.com/gildas-lormeau/zlib-streams-ts/blob/a4af77d6dc83c15dd59e539b0497aa68992daada/LICENSE.md",
+      "file": "zip.js-2.8.36-bundled-components.txt",
+      "offset": 1870,
+      "length": 1131,
+      "sha256": "6325c0c599b52c11ce589e353211992355e828bfb962f8bd3828a052534c99ed",
+      "qualification": "upstream distribution byte match"
+    },
+    {
+      "component": "zlib@5a82f71ed1dfc0bec044d9702463dbdf84ea3b71",
+      "license": "Zlib",
+      "source": "https://github.com/madler/zlib/blob/5a82f71ed1dfc0bec044d9702463dbdf84ea3b71/LICENSE",
+      "file": "zip.js-2.8.36-bundled-components.txt",
+      "offset": 3162,
+      "length": 1002,
+      "sha256": "0f854f426019c475697e17f1b0fa638270f6e700bc756d9bfe50d17268bd3281",
+      "qualification": "zlib-streams matched submodule"
+    },
+    {
+      "component": "ccitt.js",
+      "license": "Apache-2.0",
+      "source": "pdfjs-dist@3.11.174 build/pdf.worker.js.map source webpack://pdfjs-dist/build/pdf.worker/src/core/ccitt.js",
+      "file": "PDF.js-3.11.174-component-notices.txt",
+      "offset": 151,
+      "length": 10389,
+      "sha256": "674c430ef42543d69691eaae9279ef285a982ff8716d3c83518f3e6de3d10d50",
+      "qualification": "exact source-map notice and full package license"
+    },
+    {
+      "component": "flate_stream.js",
+      "license": "Apache-2.0",
+      "source": "pdfjs-dist@3.11.174 build/pdf.worker.js.map source webpack://pdfjs-dist/build/pdf.worker/src/core/flate_stream.js",
+      "file": "PDF.js-3.11.174-component-notices.txt",
+      "offset": 10706,
+      "length": 10389,
+      "sha256": "ff71047c7947aacf68f0c7ffb166f045bf7992f06f7c58485c1a67b1b576e6b3",
+      "qualification": "exact source-map notice and full package license"
+    },
+    {
+      "component": "murmurhash3.js",
+      "license": "Apache-2.0",
+      "source": "pdfjs-dist@3.11.174 build/pdf.worker.js.map source webpack://pdfjs-dist/build/pdf.worker/src/shared/murmurhash3.js",
+      "file": "PDF.js-3.11.174-component-notices.txt",
+      "offset": 21261,
+      "length": 10900,
+      "sha256": "501923316e5e8b3bb1930fd80dbf73b89d2c2cd21b095bad4c0b2339b0e7d780",
+      "qualification": "exact source-map notice and full package license"
+    },
+    {
+      "component": "codepage@1.15.0",
+      "license": "Apache-2.0",
+      "source": "codepage@1.15.0 npm LICENSE; xlsx.full.min.map dist/cpexcel.js and runtime marker",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 133,
+      "length": 11355,
+      "sha256": "279ce5f639ecd1767f96948f9fbe6f0aa8145cb280cf98473fb366eab5e6de26",
+      "qualification": "source notice"
+    },
+    {
+      "component": "crc-32@1.2.0",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/crc-32/-/crc-32-1.2.0.tgz (LICENSE); tarball SHA-256 8605eb8945f69f8535fdf5da981858cbb4f65089e4ba4dac505d0d4e0197cd62",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 11682,
+      "length": 589,
+      "sha256": "16800fe75918dc12c766d87facdbdbac589a2484a6384f7896d2f731ad2f7a82",
+      "qualification": "SheetJS source/metadata; dependency version not all independently byte matched"
+    },
+    {
+      "component": "cfb@1.2.1",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/cfb/-/cfb-1.2.1.tgz (LICENSE); tarball SHA-256 977c62d396286da4583d6f71b196ac5c5abd26697663fca7f6d9823071fbe94b",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 12456,
+      "length": 11355,
+      "sha256": "279ce5f639ecd1767f96948f9fbe6f0aa8145cb280cf98473fb366eab5e6de26",
+      "qualification": "SheetJS source/metadata; dependency version not all independently byte matched"
+    },
+    {
+      "component": "ssf@0.11.2",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/ssf/-/ssf-0.11.2.tgz (LICENSE); tarball SHA-256 ab5cc4472a2eb956098b549223cee3a003f9ea26256d2d6b2aae962839e49ba6",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 23998,
+      "length": 11355,
+      "sha256": "279ce5f639ecd1767f96948f9fbe6f0aa8145cb280cf98473fb366eab5e6de26",
+      "qualification": "SheetJS source/metadata; dependency version not all independently byte matched"
+    },
+    {
+      "component": "adler-32@1.3.1",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/adler-32/-/adler-32-1.3.1.tgz (LICENSE); tarball SHA-256 71a7992e6cf169c1764bd2037c664cdbd9d44618ce60d538d6b4a6804433fcf4",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 35553,
+      "length": 11355,
+      "sha256": "c542ba7851b5d39a5face477e47a27cb7c00a9759e321b66824e79718bffe1ac",
+      "qualification": "SheetJS source/metadata; dependency version not all independently byte matched"
+    },
+    {
+      "component": "wmf@1.0.2",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/wmf/-/wmf-1.0.2.tgz (LICENSE); tarball SHA-256 f8966904a55f60c86deb49051b074b477d865669b493be6e5343b5833f34c3b4",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 47093,
+      "length": 11355,
+      "sha256": "f0342702eaacd07db999b0f3d581128cdae6469d728c0cbabb6882382c65133f",
+      "qualification": "SheetJS source/metadata; dependency version not all independently byte matched"
+    },
+    {
+      "component": "word@0.3.0",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/word/-/word-0.3.0.tgz (LICENSE); tarball SHA-256 289a730062b9de3a25be3dd4e3674376bb1faaa362d365b8aee90d4e20f2c0fb",
+      "file": "SheetJS-0.18.5-component-notices.txt",
+      "offset": 58636,
+      "length": 11355,
+      "sha256": "f0342702eaacd07db999b0f3d581128cdae6469d728c0cbabb6882382c65133f",
+      "qualification": "SheetJS source/metadata; dependency version not all independently byte matched"
+    },
+    {
+      "component": "tailwindcss@3.4.17",
+      "license": "MIT",
+      "source": "tailwindcss@3.4.17 npm LICENSE",
+      "file": "Tailwind-CSS-3.4.17-MIT.txt",
+      "offset": 78,
+      "length": 1071,
+      "sha256": "60e0b68c0f35c078eef3a5d29419d0b03ff84ec1df9c3f9d6e39a519a5ae7985",
+      "qualification": "exact CDN bundle match / upstream source notices"
+    },
+    {
+      "component": "tailwindcss@3.4.17 src/css/LICENSE",
+      "license": "MIT",
+      "source": "tailwindcss@3.4.17 npm src/css/LICENSE",
+      "file": "Tailwind-CSS-3.4.17-MIT.txt",
+      "offset": 1252,
+      "length": 1226,
+      "sha256": "c15f7afc9058d8a9995c2922a4c5812ac16a17647b2eb84014bb2fccada131c9",
+      "qualification": "exact CDN bundle match / upstream source notices"
+    },
+    {
+      "component": "tailwindcss@3.4.17 src/value-parser/LICENSE",
+      "license": "MIT",
+      "source": "tailwindcss@3.4.17 npm src/value-parser/LICENSE",
+      "file": "Tailwind-CSS-3.4.17-MIT.txt",
+      "offset": 2599,
+      "length": 1074,
+      "sha256": "3687447039151857a6ba378db062172c7f33d4aa70a615c87a43a9c50e990485",
+      "qualification": "exact CDN bundle match / upstream source notices"
+    },
+    {
+      "component": "@alloc/quick-lru@5.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@alloc/quick-lru/-/quick-lru-5.2.0.tgz (license); tarball SHA-256 559f5bd10facb84423cd1b87454659d2c74749123ae8899bffa4458fe7a97d3a",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 209,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@isaacs/cliui@8.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/@isaacs/cliui/-/cliui-8.0.2.tgz (LICENSE.txt); tarball SHA-256 35ae3c68fc09db09a73c223c9c96e742818a85cb3e9ae6574876b1577740e4c2",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 1522,
+      "length": 731,
+      "sha256": "2dc0465729366c3a7890dfa9e972a1ba7048a26c02116fb8b419a6a1ac110149",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@jridgewell/gen-mapping@0.3.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.3.tgz (LICENSE); tarball SHA-256 2c776e910f90ceb18a9f9dbf37102f8cd7db6a182bd8f2c058afc4f78c567a69",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 2479,
+      "length": 1080,
+      "sha256": "e58e4f6d4f57ab1e4a503a523d1c4e34ed03eee292a0237a898ac158c1b7bc69",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@jridgewell/resolve-uri@3.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.0.tgz (LICENSE); tarball SHA-256 fe4cb2ab38b4813b27926d9e08852ad81d8c14d0034cfa4a23555ec134ee16b0",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 3785,
+      "length": 1079,
+      "sha256": "b8778b155bfde5a28b023a558753c0fa058a52bb9de35c343c250be1bbcdedab",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@jridgewell/set-array@1.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@jridgewell/set-array/-/set-array-1.1.2.tgz (LICENSE); tarball SHA-256 7585773292098c500f5e8a993357c0b91512696ad6a6f79bd10f2beb84e607ff",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 5084,
+      "length": 1080,
+      "sha256": "e58e4f6d4f57ab1e4a503a523d1c4e34ed03eee292a0237a898ac158c1b7bc69",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@jridgewell/sourcemap-codec@1.4.14",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.4.14.tgz (LICENSE); tarball SHA-256 b7430e808b04aeba42441a44b783068c1923b8aa3f6f91fc1d789383b0c53941",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 6404,
+      "length": 1072,
+      "sha256": "1c632a84f7ba5a7b32d9c15e707f419b2393e7ad7de362bd9c837b5e435a197b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@jridgewell/sourcemap-codec@1.4.15",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.4.15.tgz (LICENSE); tarball SHA-256 af5949ce222369b73c60f6767ae567c020376fa7616940c58eea74fc354caaa9",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 7716,
+      "length": 1072,
+      "sha256": "1c632a84f7ba5a7b32d9c15e707f419b2393e7ad7de362bd9c837b5e435a197b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@jridgewell/trace-mapping@0.3.18",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.18.tgz (LICENSE); tarball SHA-256 44f4665076906816a9cf0caf1221def114d1ef83bd83756c99d7a3c4f239b538",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 9022,
+      "length": 1080,
+      "sha256": "0daa3c2445c4bfaaa7e8c69ec2742a8841bc920b75818ef2c7a510242de2b04a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@nodelib/fs.scandir@2.1.5",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@nodelib/fs.scandir/-/fs.scandir-2.1.5.tgz (LICENSE); tarball SHA-256 a924bfa317c78e8bdbb0bd361522aba431fffe0878bf3699a8cb35a6e50cf94c",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 10319,
+      "length": 1079,
+      "sha256": "9363d160bf41d46d83901a5d24fc3fe2094c2afc17b4a2378914b273977ee2de",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@nodelib/fs.stat@2.0.5",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@nodelib/fs.stat/-/fs.stat-2.0.5.tgz (LICENSE); tarball SHA-256 d8f8533551f21aca87b3fc2d4bc2e2cc7ab221104902c07da3df20baaf52136b",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 11606,
+      "length": 1079,
+      "sha256": "9363d160bf41d46d83901a5d24fc3fe2094c2afc17b4a2378914b273977ee2de",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@nodelib/fs.walk@1.2.8",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@nodelib/fs.walk/-/fs.walk-1.2.8.tgz (LICENSE); tarball SHA-256 cbf9621f69b822ce97f71e842fea8e7bf9c7e986f01285689ede282092727d3d",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 12893,
+      "length": 1079,
+      "sha256": "9363d160bf41d46d83901a5d24fc3fe2094c2afc17b4a2378914b273977ee2de",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "@pkgjs/parseargs@0.11.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@pkgjs/parseargs/-/parseargs-0.11.0.tgz (LICENSE); tarball SHA-256 56b159ed7f5c2bc0df8516522fdea4966cb8708a017fbfa3e148cd9fc3367425",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 14184,
+      "length": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "ansi-regex@5.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz (license); tarball SHA-256 0e0eadcdaada805db5d85b53ad5cdca0760b996ee199ec9658e7b34aa6c8e0d9",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 25740,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "ansi-regex@6.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-6.1.0.tgz (license); tarball SHA-256 046f6fe17602b686aa522de193d6046a75e557933365ba51e3e3d8e1fa694f3c",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 27048,
+      "length": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "ansi-styles@4.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz (license); tarball SHA-256 2c539a46d85ab6033183997434d2d9a5ca2ceefc12b4db9022f564784cd7987f",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 28367,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "ansi-styles@6.2.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-6.2.1.tgz (license); tarball SHA-256 68f0e73d3f2e9b794a388dc7f4e9a198270273a0bca48cd68dcf9e08cf3c5d18",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 29678,
+      "length": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "any-promise@1.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/any-promise/-/any-promise-1.3.0.tgz (LICENSE); tarball SHA-256 9ba1aff538624d66b608dc4496b2fff57029cf13908679bf2647b731270b563a",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 30997,
+      "length": 1060,
+      "sha256": "bd54a6ab4e3ad0f73420d8e4d2a990179e6367e5752a6abac5f61ad4f4130a43",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "anymatch@3.1.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/anymatch/-/anymatch-3.1.2.tgz (LICENSE); tarball SHA-256 ca680b3cae7eef97d0c5b95156587a30cd082941e9ce43d2bdf264573eea5b14",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 32250,
+      "length": 784,
+      "sha256": "5a3b0007c4203f10fe11b3fe8747253eb994f135e10b73e1f88ada941af09c6e",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "arg@5.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/arg/-/arg-5.0.2.tgz (LICENSE.md); tarball SHA-256 29ba6d44f32304eac371359bc06eee8c0523593da9fe52e3bf604d015fc1f88d",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 33215,
+      "length": 1079,
+      "sha256": "91887c62d26f64b8d6e98b1dca57e75aca62e6f9af79fb0783f8f1904abaeea6",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "balanced-match@1.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.0.tgz (LICENSE.md); tarball SHA-256 2896602c12d3cef566bfbed7ccdef79232f4f1e00622fc5c9b40737465baffad",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 34508,
+      "length": 1096,
+      "sha256": "a1bd5deadb6a06dd74efa852c1b8b23f63b67f2214fbe9c8bd591da51da69268",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "binary-extensions@2.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/binary-extensions/-/binary-extensions-2.2.0.tgz (license); tarball SHA-256 0f81fa2208e48444f1314a44320e6a50e5786ffe35bf5e377854120204c7d623",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 35824,
+      "length": 1159,
+      "sha256": "85fe65eefab89e2a683232b96e6f689279821a0bd3b351e9ab6a6ebd19dea567",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "brace-expansion@2.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.0.1.tgz (LICENSE); tarball SHA-256 2464127da41da50df97281c4cdbeeb66b353c8eebd09c35507bb649e66d80141",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 37197,
+      "length": 1096,
+      "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "braces@3.0.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/braces/-/braces-3.0.3.tgz (LICENSE); tarball SHA-256 1cd18e862c8640b4568b1425a7df4ee030ff201d45b2da8f9f222d2987494ffc",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 38480,
+      "length": 1091,
+      "sha256": "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "camelcase-css@2.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/camelcase-css/-/camelcase-css-2.0.1.tgz (license); tarball SHA-256 68be6ee532d4abe6f97eb746c3ab8aac22bb60dc807146bdecb7ac7a1b33fc3d",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 39779,
+      "length": 1111,
+      "sha256": "4c97d11c3d10ddede28b756f4d834e660bc49d67d9a8aae16bda5e59efcd479f",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "chokidar@3.6.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/chokidar/-/chokidar-3.6.0.tgz (LICENSE); tarball SHA-256 39f16d8239687a4d250ab91a96e10d946f82e1d9d039258fb35597c087daf7e2",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 41083,
+      "length": 1129,
+      "sha256": "db9ba183d4cbfbaf6c27db2effddbb84b46340c33ed32a066bc0b144a3ea1298",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "color-convert@2.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz (LICENSE); tarball SHA-256 920fa43538c019a085dbbf04cb6f72cc337624e5f5217519f0e7b2ef784e7ce1",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 42420,
+      "length": 1087,
+      "sha256": "693866fc419c6f61c8570438ec00659d156ec2b4d4a4d04091711f5f11a365d4",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "color-name@1.1.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz (LICENSE); tarball SHA-256 507b7c4461e8eb941355af9a59e9a7e02cd0e7c6176b48d1809766344f3f1708",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 43706,
+      "length": 1085,
+      "sha256": "c064f7a3e353bc1bc977f3c897941c75ef763f44f41677e0a15370ca0853d6e2",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "commander@4.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/commander/-/commander-4.1.1.tgz (LICENSE); tarball SHA-256 dd4047ca0bff110e2c381ba1b7c651c444c9cb52761dda4c39c30bef5734b7b3",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 44987,
+      "length": 1098,
+      "sha256": "04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "cross-spawn@7.0.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.3.tgz (LICENSE); tarball SHA-256 11c58814090217e3effa2b4c28e0398683da87d6cb35441d846c2a38cf4a7205",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 46287,
+      "length": 1105,
+      "sha256": "aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "cssesc@3.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/cssesc/-/cssesc-3.0.0.tgz (LICENSE-MIT.txt); tarball SHA-256 31a59523b764560845e79191632d9967d6f83514cc4c97394b0810287c101743",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 47587,
+      "length": 1077,
+      "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "didyoumean@1.2.2",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/didyoumean/-/didyoumean-1.2.2.tgz (LICENSE); tarball SHA-256 cee8149ba03ed44e83b6c84a12d7153c336f049728d2af952482fee8538c3d3a",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 48870,
+      "length": 584,
+      "sha256": "614a7a948ca1b4fa7088c021f3ac15a997cdc87a75e4e78f031c346d1ed30150",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "emoji-regex@8.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz (LICENSE-MIT.txt); tarball SHA-256 b5ccd9fbfb08098eefbeb6b6b4b40db6db3acf9243e327e039925aa8661cb107",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 49664,
+      "length": 1077,
+      "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "emoji-regex@9.2.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-9.2.2.tgz (LICENSE-MIT.txt); tarball SHA-256 1dc78dfa80b23abd0ca36501eaa3241ce1440c2478b2a9da20718a26bc67ae7e",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 50951,
+      "length": 1077,
+      "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "fast-glob@3.3.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/fast-glob/-/fast-glob-3.3.2.tgz (LICENSE); tarball SHA-256 9551e17e4e8552a1c9bc16ab14e8afbbf548fa6e8edc9bf0e1aa993c9a3869b8",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 52224,
+      "length": 1079,
+      "sha256": "9363d160bf41d46d83901a5d24fc3fe2094c2afc17b4a2378914b273977ee2de",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "fastq@1.11.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/fastq/-/fastq-1.11.0.tgz (LICENSE); tarball SHA-256 e9f0540bef8ac0bdc8b4ef3471f80ab2020437caf449af8781ce403cf4eb7285",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 53489,
+      "length": 765,
+      "sha256": "c3367f6d01a79d368fc4fbb41b3615fcd92f243d6597ab96742f6f976f9325af",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "fill-range@7.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/fill-range/-/fill-range-7.1.1.tgz (LICENSE); tarball SHA-256 1a6c3a3446cb1d693cf6b62785e2f6d8f9596305aff474dd2b31b2d8d427593c",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 54453,
+      "length": 1091,
+      "sha256": "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "foreground-child@3.3.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/foreground-child/-/foreground-child-3.3.0.tgz (LICENSE); tarball SHA-256 f94ba54ebfdb98ce6266777b88a24970fb8272fdac179ce24b294794b9df6c68",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 55761,
+      "length": 775,
+      "sha256": "93f5d82a8d59442fe3275383453a255fef761647fb28265644010ba799806148",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "fsevents@2.3.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/fsevents/-/fsevents-2.3.2.tgz (LICENSE); tarball SHA-256 e17ade950c193fe09adfc7915fe29ac26166c8782d00e7c3879e7e9de02c5428",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 56729,
+      "length": 1133,
+      "sha256": "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "function-bind@1.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz (LICENSE); tarball SHA-256 704402651b02a1454f17d445fc7dd716efc282d059407126d58ef30a47e807aa",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 58070,
+      "length": 1052,
+      "sha256": "773e131a7684726005a7e4688a80b4620033bc08499bc1404dd1a1eb3bca725e",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "glob@10.4.5",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/glob/-/glob-10.4.5.tgz (LICENSE); tarball SHA-256 b4a4164c6817e1fdb03f306f5b30cb5ad2f466d71075b1e8e25ebd23b9e62809",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 59305,
+      "length": 775,
+      "sha256": "cdbc258d13806538e727964c2436a8806e6e2496ccd616224aace6f7bf98dbc1",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "glob-parent@5.1.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/glob-parent/-/glob-parent-5.1.2.tgz (LICENSE); tarball SHA-256 9616afebd18b93592a79d48cce6a841604593ae90563f0ec5554a07b6952d6d5",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 60282,
+      "length": 753,
+      "sha256": "2c46f1325bd3822a33c1e2c1e49c18d13127ac00f9c8b3b79196c7a126f73cd9",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "glob-parent@6.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/glob-parent/-/glob-parent-6.0.2.tgz (LICENSE); tarball SHA-256 345bb942f3be1fe234cab09ddc1df2c443cb2e84aaf5743c1862cf2b4e8d5066",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 61237,
+      "length": 857,
+      "sha256": "fc68eb8f1c8e1d6b8be50f3c177927e24791cae7dc251e6253a012f37926a30c",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "hasown@2.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/hasown/-/hasown-2.0.2.tgz (LICENSE); tarball SHA-256 50cdc4d2cd11ae04b6ee29f328d09022244962e5dfab303c8fc223ff8dfa807d",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 62281,
+      "length": 1083,
+      "sha256": "bf9b0d665be2a689851eea667ca9f42066ea1d903b38349c51e6a44b2577680a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "is-binary-path@2.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-binary-path/-/is-binary-path-2.1.0.tgz (license); tarball SHA-256 a076b203c5bd01082c17de903fd872d282d223aca47830047183228010c64def",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 63575,
+      "length": 1159,
+      "sha256": "85fe65eefab89e2a683232b96e6f689279821a0bd3b351e9ab6a6ebd19dea567",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "is-core-module@2.15.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-core-module/-/is-core-module-2.15.1.tgz (LICENSE); tarball SHA-256 59716629baaa1f29702fe2e020114664f895c347336e96824f9cf4ead71a392c",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 64947,
+      "length": 1078,
+      "sha256": "5c496ce5ae47eb8e5ddcaa5e29c27c446a3855b19e3a66991b52f361bed22b28",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "is-extglob@2.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-extglob/-/is-extglob-2.1.1.tgz (LICENSE); tarball SHA-256 8c5d4286146ad62fc1096981700ce1c22a167708926fca01f9ca74f9bb50bc19",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 66224,
+      "length": 1087,
+      "sha256": "73b5283588baa142c5baaef5f56d3e8fdea7a30b214e8c5737e87640f882453a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "is-fullwidth-code-point@3.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz (license); tarball SHA-256 6f415dae5dc6070f1b42daee6165eab941a97101982305facc8bafdaf300bc4a",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 67549,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "is-glob@4.0.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-glob/-/is-glob-4.0.3.tgz (LICENSE); tarball SHA-256 3fe453fb193bb58f6f0505dfb1151230935380b5b55e1f9864261c2aafc1bec6",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 68848,
+      "length": 1088,
+      "sha256": "4cd903859549d4b20b571041f96dfae1136ed079c476126268f9d7cc1b611150",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "is-number@7.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz (LICENSE); tarball SHA-256 7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 70132,
+      "length": 1091,
+      "sha256": "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "isexe@2.0.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz (LICENSE); tarball SHA-256 47cfe872e088e28c53b736fef305324b57cc1cfc9f72a9b0f769f92731cb8359",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 71407,
+      "length": 765,
+      "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "jackspeak@3.4.3",
+      "license": "BlueOak-1.0.0",
+      "source": "https://registry.npmjs.org/jackspeak/-/jackspeak-3.4.3.tgz (LICENSE.md); tarball SHA-256 ddade8215fc0433854670b8eb38fa421a159725e169edeed055b349ba4442e4c",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 72381,
+      "length": 1550,
+      "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "jiti@1.21.6",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/jiti/-/jiti-1.21.6.tgz (LICENSE); tarball SHA-256 9af85e66f4fb95bdb105658de388065160ae00f645c5276ce46c4e7cb7838592",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 74114,
+      "length": 1078,
+      "sha256": "46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "lilconfig@3.1.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/lilconfig/-/lilconfig-3.1.3.tgz (LICENSE); tarball SHA-256 a09261c547869ea08914693e3ca875217bc1f69e96f9d6a60ada59dcee1a1b50",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 75388,
+      "length": 1074,
+      "sha256": "d70f9e316930b4333b6f51af5f0d0cb7ded6a4a2641549aa088027aaff91e950",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "lines-and-columns@1.2.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/lines-and-columns/-/lines-and-columns-1.2.4.tgz (LICENSE); tarball SHA-256 471f92d12385192f3c12006295a25cef335a711b071f9a146047ffac53a29a9c",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 76682,
+      "length": 1080,
+      "sha256": "456fe85ad3e71db9523313cf7437b0f90c392d8a48c869908e46716b26d2cf53",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "lru-cache@10.4.3",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/lru-cache/-/lru-cache-10.4.3.tgz (LICENSE); tarball SHA-256 0ea17b527beaaaac504ea7a7aaab90db0581dc9a2e117bfbdba44789f15496ed",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 77960,
+      "length": 775,
+      "sha256": "451ec07eeb9c4e1b86de9abdaa426462a8be48f887ec7421cf0bbb9c769555ab",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "merge2@1.4.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/merge2/-/merge2-1.4.1.tgz (LICENSE); tarball SHA-256 b8381291c9b3c859c5b58e75da8bdde64b424344054893c774c68c3c443d7881",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 78922,
+      "length": 1082,
+      "sha256": "b2590e53ea6e050512c3993bfc746c394bbba9242fd6909245201bdc1dc6862a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "micromatch@4.0.8",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/micromatch/-/micromatch-4.0.8.tgz (LICENSE); tarball SHA-256 c78d05f20aff3bc95f024b19e53f72998cfc5f69c42b126c49dff8b1b271bc46",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 80203,
+      "length": 1091,
+      "sha256": "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "minimatch@9.0.5",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/minimatch/-/minimatch-9.0.5.tgz (LICENSE); tarball SHA-256 17d107a4b13e2dd4f4b7deacf22f97df984f8d70da985fdd80642b14b1045f8d",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 81490,
+      "length": 775,
+      "sha256": "d11323827fa4edeaafc437cc5b91b6971b335f0127efeeb42bf5122fe8657e8f",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "minipass@7.1.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/minipass/-/minipass-7.1.2.tgz (LICENSE); tarball SHA-256 548f561a19434971254f09f21484c6bf9d1b9d037cdac62310616b351c44d516",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 82458,
+      "length": 787,
+      "sha256": "833faa18ac4b83a6372c05b3643d0d44ecd27d6627b8cd19b0f48fe74260cf39",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "mz@2.7.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mz/-/mz-2.7.0.tgz (LICENSE); tarball SHA-256 e7d0ec50f894260a12431bb6934551cda0d7ae42a0b30ad2be25be4e3ad7b533",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 83420,
+      "length": 1121,
+      "sha256": "b54cad06af80663a692483d407ea7d3fbec77fc12f4d7eed3f9f511ad87fca6a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "nanoid@3.3.7",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.7.tgz (LICENSE); tarball SHA-256 28821115275efecbceccdfceb3c7c80c3c1d129af62a9c0f995f6002c72621f2",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 84728,
+      "length": 1095,
+      "sha256": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "normalize-path@3.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/normalize-path/-/normalize-path-3.0.0.tgz (LICENSE); tarball SHA-256 0b983cca55c555cdc0e919ed5ecd0e4648f6e303f9dffeb449f1ad760d4f84fe",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 86034,
+      "length": 1088,
+      "sha256": "e70ff771504ba41f2be55de812a017ff46433d7a250c862e38fc419159e44500",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "object-assign@4.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz (license); tarball SHA-256 782d726a263ba7b26cced612af97b80035516df4b0cd788524e7b2cebc4e29ed",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 87330,
+      "length": 1119,
+      "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "object-hash@3.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/object-hash/-/object-hash-3.0.0.tgz (LICENSE); tarball SHA-256 8b0c60346f39f816a075d42eaf1bf73d7634bea907ecd25b9f4a7806a9a9e37b",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 88651,
+      "length": 1092,
+      "sha256": "ea9e6806c48a8a043ad8f2446527dc860617068265cffbef3efa4aaba39f18d8",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "package-json-from-dist@1.0.1",
+      "license": "BlueOak-1.0.0",
+      "source": "https://registry.npmjs.org/package-json-from-dist/-/package-json-from-dist-1.0.1.tgz (LICENSE.md); tarball SHA-256 135c483e43689d0e17b1c56dd5e2dfea63a4d4afc749dc7ed6b66b97f7bc4e20",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 89991,
+      "length": 1764,
+      "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "path-key@3.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz (license); tarball SHA-256 4b8999acb914830edcd3c5b8fec632b32c6bc759ac3edc86336f5a9e08ba7b92",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 91948,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "path-parse@1.0.7",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/path-parse/-/path-parse-1.0.7.tgz (LICENSE); tarball SHA-256 a07a198ca727816296616928237bfab6571f211750d798030b3b7a3f4a5473a3",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 93256,
+      "length": 1080,
+      "sha256": "3f4609137f65070541b9214300ea0d640af8192857de0eeb2b03403003d9228a",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "path-scurry@1.11.1",
+      "license": "BlueOak-1.0.0",
+      "source": "https://registry.npmjs.org/path-scurry/-/path-scurry-1.11.1.tgz (LICENSE.md); tarball SHA-256 fdce381cd08b307896f76fc2a915e39acbbe8669e9c2526a33c04c2379243409",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 94553,
+      "length": 1552,
+      "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "picocolors@1.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz (LICENSE); tarball SHA-256 d3aedb2807967b7eb37fd11b03b7e3701e725af79c650d0812ff7213f8f882d9",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 96304,
+      "length": 787,
+      "sha256": "6582629e2979466878f6014313dcc2f3756c9616148682227ce3063dde310750",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "picomatch@2.3.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/picomatch/-/picomatch-2.3.1.tgz (LICENSE); tarball SHA-256 1b14ee9ec867c090d7b52c77193d83e77910553b3d18b2f86dd2b7b55e82c11f",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 97287,
+      "length": 1091,
+      "sha256": "d0cd141b0c322fded5dfad1d4645bb2fedfc05b7321fe1009469638190d59ef9",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "pify@2.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/pify/-/pify-2.3.0.tgz (license); tarball SHA-256 74a52c931eea5d226f6a04deb6e138f1a9896abcc64fc1c597f83d19a7b20530",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 98559,
+      "length": 1119,
+      "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "pirates@4.0.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/pirates/-/pirates-4.0.4.tgz (LICENSE); tarball SHA-256 ab405dbd8fdd8cfb6ee5b138ae5f6dbbaf7b95ab42c72f3a3da00134897466b5",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 99868,
+      "length": 1071,
+      "sha256": "b3e8623bbd73e4f964f9b5091c7b4c7e078fd760113890b8c1af951ab7921877",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss@8.4.47",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss/-/postcss-8.4.47.tgz (LICENSE); tarball SHA-256 44a914dfbc884f6fc10fbc56653a989f0c601b2a2fcf0713fae1b6fd62ee2a60",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 101131,
+      "length": 1095,
+      "sha256": "c4630ac8b89cb317ac5bdd60ac5e4e185eab9bd5151a0c7b3afa41aa83d7ec9b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss-import@15.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss-import/-/postcss-import-15.1.0.tgz (LICENSE); tarball SHA-256 f3d05e25fac80f9379452bc376299cb255a16cec9e91043feb3df067fc61ec9f",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 102439,
+      "length": 1118,
+      "sha256": "e775239f3f181bf677ddac2cce14db8d078fb6c1aad347b685a5cbc3c60865db",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss-js@4.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss-js/-/postcss-js-4.0.1.tgz (LICENSE); tarball SHA-256 b6a24a998abb16ed2976ca5ce1a14ab8e42e25ca7fd82ce4b5816119a43c47c9",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 103756,
+      "length": 1095,
+      "sha256": "d6998a4ba4e15bba3dece87a0075ecdde8f0c017ab03635911ffb71dbac250b9",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss-load-config@4.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss-load-config/-/postcss-load-config-4.0.2.tgz (LICENSE); tarball SHA-256 c511033a716ad7cb1041a168b60624792dfa6d59193a685ca34472c35b5a9318",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 105077,
+      "length": 1105,
+      "sha256": "21ffeb3616fb8bbcd873831077579bfaa9ff1ee4d4823e0cec6aec3f255a856f",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss-nested@6.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss-nested/-/postcss-nested-6.2.0.tgz (LICENSE); tarball SHA-256 972a85962358feaad8167e7be2d202e759156e1c5cca1ecac7fabf930364a619",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 106393,
+      "length": 1095,
+      "sha256": "02a0c8b164b043f19148b472dbe53a337d53149acaba6f3f911ed42bc66f9619",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss-selector-parser@6.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss-selector-parser/-/postcss-selector-parser-6.1.2.tgz (LICENSE-MIT); tarball SHA-256 3b6c837117881ecb61cb0fc12082bba49e64ba6b633b6783289ed5d09368d28f",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 107730,
+      "length": 1092,
+      "sha256": "2998094b38f7ace25f141fb36f334d8338f65a1812978d618b1161f4d77ae10e",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "postcss-value-parser@4.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/postcss-value-parser/-/postcss-value-parser-4.2.0.tgz (LICENSE); tarball SHA-256 3de5372cf95b66a344b258a046b1b298b20ecaf187637f4d59f50017836a90a7",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 109051,
+      "length": 1074,
+      "sha256": "3687447039151857a6ba378db062172c7f33d4aa70a615c87a43a9c50e990485",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "queue-microtask@1.2.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/queue-microtask/-/queue-microtask-1.2.3.tgz (LICENSE); tarball SHA-256 ffaf0a20a201865e143aa27e57a83bf69a75547729a65cd3180bcba4f0f29ecd",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 110339,
+      "length": 1081,
+      "sha256": "d4c2065e2b936e62a4eb400efb4576edec9ca1388a9f78aa288e147275e7bc8b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "read-cache@1.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/read-cache/-/read-cache-1.0.0.tgz (LICENSE); tarball SHA-256 6e397f8e9f4fea8b5a56071296c14c5ee1ebb1d156bef1a90f103eb3ce3f3e75",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 111619,
+      "length": 1098,
+      "sha256": "e6fba77459ca7919530a9f3fc9a257fd23624e8167dc988bb0fdc330e1b4f100",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "readdirp@3.6.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/readdirp/-/readdirp-3.6.0.tgz (LICENSE); tarball SHA-256 f1d3b6f146a9f11a0f07827b9bbfa3017d7fb1a420d37acd321ef56ba77099ca",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 112910,
+      "length": 1114,
+      "sha256": "dffec71d93f273d2af7b54c6c7e7e70b3289c632ec0d7253210ec21ac336d5ac",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "resolve@1.22.8",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/resolve/-/resolve-1.22.8.tgz (LICENSE); tarball SHA-256 f544b6095ce58250db23955aeaae09508d93b12d1b77e697c7d4818f8a3b6eb0",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 114216,
+      "length": 1071,
+      "sha256": "60acd7711e6c138e6041836e32d922705254cc1568a30fdf16aa8f59bb87aeaa",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "reusify@1.0.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/reusify/-/reusify-1.0.4.tgz (LICENSE); tarball SHA-256 aa500cd517fa2fa7aeabb96a02baf85d9f0d02a29e2a99c77516053304a133c4",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 115477,
+      "length": 1082,
+      "sha256": "db0054e6418412e4a265236c94d1d8935057c67f367240b01bb2b0b2f9091812",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "run-parallel@1.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/run-parallel/-/run-parallel-1.2.0.tgz (LICENSE); tarball SHA-256 6ba231f5377e0b18ef7ab0c65ca895708e21f1abff5999b24629436b0ff77ac8",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 116764,
+      "length": 1081,
+      "sha256": "d4c2065e2b936e62a4eb400efb4576edec9ca1388a9f78aa288e147275e7bc8b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "shebang-command@2.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz (license); tarball SHA-256 9acba5bd18a51e9cdf5898380e4df63f803e1844def64ae1a46f88cff86d556e",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 118059,
+      "length": 1116,
+      "sha256": "69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "shebang-regex@3.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz (license); tarball SHA-256 fedbabaa6db26c6be0183f82777dfa852d59a62f8885de93bd32ebc28758958f",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 119383,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "signal-exit@4.1.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/signal-exit/-/signal-exit-4.1.0.tgz (LICENSE.txt); tarball SHA-256 9d3b58a811ecf6a641537387289274cd14f5bb912a27e4f1f2a74182bca8b795",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 120698,
+      "length": 790,
+      "sha256": "b173e19b9a78df305577ace0e52ef45a4bcc915ea28b47b256dc3b68dcb1f7e7",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "source-map-js@1.2.1",
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.1.tgz (LICENSE); tarball SHA-256 f126a6f9fca487a43219d8cb8c3a955279187a966119d548eb5cd47e999d4853",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 121705,
+      "length": 1526,
+      "sha256": "6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "string-width@4.2.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz (license); tarball SHA-256 adbb4fb1b26e8069af99adff0079369c93f17cf887b91086691d671ddbd52934",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 123436,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "string-width@5.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/string-width/-/string-width-5.1.2.tgz (license); tarball SHA-256 410911a1bdcb8aa0825dce92f74bf749fc08ddaa95b9be7dcbe795436014f437",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 124750,
+      "length": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "strip-ansi@6.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz (license); tarball SHA-256 9bdb75d0bff49f156dd8c3bcb0e06b3fa96c3d88ddd4c342a4345866a40c08ca",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 126066,
+      "length": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "strip-ansi@7.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-7.1.0.tgz (license); tarball SHA-256 94c4a3094690558b1b06f5451bc380196d2d684b2895376335421c157ab39371",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 127374,
+      "length": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "sucrase@3.35.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/sucrase/-/sucrase-3.35.0.tgz (LICENSE); tarball SHA-256 0c924e77ab1eb50da36b1ea7a654775ee39b028f2f53f155706cc089caed1e1b",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 128683,
+      "length": 1106,
+      "sha256": "c43b99fc682391ced47fee2bf964bc387ab5e65ba7b626b39cd6d1facd24e6a5",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "supports-preserve-symlinks-flag@1.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/supports-preserve-symlinks-flag/-/supports-preserve-symlinks-flag-1.0.0.tgz (LICENSE); tarball SHA-256 97da1160af5344534182e72502978374d20875d32c6071cd2dae997be604f7f9",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 130051,
+      "length": 1067,
+      "sha256": "0f0ca96f50793990031ebc488a38f7292ff70bce8ab6a8e5eeda674abc32ccdf",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "thenify@3.3.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/thenify/-/thenify-3.3.1.tgz (LICENSE); tarball SHA-256 f2e071c60389d6495fecc339601c99ddd3b2f1c8ddf2ecda00707c814da3b482",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 131308,
+      "length": 1121,
+      "sha256": "ae538dfbba770702cec046d5c63b8aa29c2faaff7ad9513693f1f9ee4e6f22b5",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "thenify-all@1.6.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/thenify-all/-/thenify-all-1.6.0.tgz (LICENSE); tarball SHA-256 b06168285908e84b8c7a233d69fab67a48e0be6451a604e7c7e247847ca4ecbb",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 132631,
+      "length": 1099,
+      "sha256": "965ef284f7f4c176842ec2e87fa13e79feed777d56d7a21a5a3b38f1bb6dc288",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "to-regex-range@5.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/to-regex-range/-/to-regex-range-5.0.1.tgz (LICENSE); tarball SHA-256 a63a255ec20a935c3a3334a6645f9245db36e2319ddf1eb6bc0eab2bfe5b42d7",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 133941,
+      "length": 1091,
+      "sha256": "e7d1fee7347ffddccc5fd03327ffdb50f8c112be0d5016d62388a92c4ae6e7a9",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "ts-interface-checker@0.1.13",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/ts-interface-checker/-/ts-interface-checker-0.1.13.tgz (LICENSE); tarball SHA-256 98f799dc404eedd94c52b1e0f18699dc0e34c5d599e40cb8ea5abc0e102dcafd",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 135270,
+      "length": 11357,
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "util-deprecate@1.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz (LICENSE); tarball SHA-256 79a1de983c1b393180c47456d6b73caab278a00ea6e37d5c6675f2dcdec2a3e5",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 146838,
+      "length": 1102,
+      "sha256": "0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "which@2.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/which/-/which-2.0.2.tgz (LICENSE); tarball SHA-256 a13adf5fddeb769655edce551e81fbb11904b9c9be76d95e41da8c4c499d4edc",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 148124,
+      "length": 765,
+      "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "wrap-ansi@8.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-8.1.0.tgz (license); tarball SHA-256 f71b2b97bac28dec5d71ce0b7d205c2800ebd4b7f7f50eaee5cb79221eb4ac6d",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 149085,
+      "length": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "yaml@2.6.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/yaml/-/yaml-2.6.0.tgz (LICENSE); tarball SHA-256 e689f28e44ae2d653a84800d25c0762c176cd8d8f292f1f0b803bc4034e5ae55",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 150383,
+      "length": 738,
+      "sha256": "5bba27375d93e9119f76c1015f7672cf9ad5f70952296e0842fb2243d6376869",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    },
+    {
+      "component": "set-immediate-shim@1.0.1",
+      "license": "MIT",
+      "source": "https://github.com/sindresorhus/set-immediate-shim/blob/v1.0.1/license",
+      "file": "JSZip-3.7.1-source-lock-notices.txt",
+      "offset": 13016,
+      "length": 1119,
+      "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c",
+      "qualification": "JSZip v3.7.1 source-lock candidate; exact upstream tag license"
+    },
+    {
+      "component": "wrap-ansi@7.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-7.0.0.tgz (license); tarball SHA-256 0795b3510bd2e938f6a415396de3d4f58fd76ef1f8249a07196444eaf85ca42f",
+      "file": "Tailwind-3.4.17-source-lock-notices.txt",
+      "offset": 151317,
+      "length": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+      "qualification": "conservative source-lock coverage; CDN membership/version not independently established"
+    }
+  ],
+  "unresolved": [
+    "dingbat-to-unicode@1.0.1: BSD-2-Clause; exact package has no full notice",
+    "dlv@1.1.3: Tailwind source-lock candidate; no full notice retrieved",
+    "eastasianwidth@0.2.0: Tailwind source-lock candidate; no full notice retrieved"
+  ]
+}

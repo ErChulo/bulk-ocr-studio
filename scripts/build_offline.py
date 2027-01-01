@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Build a deterministic, self-contained offline folder archive."""
 import hashlib, json, os, pathlib, sys, zipfile
+sys.dont_write_bytecode = True
+from sync_pii import sync
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sync(ROOT, check=True)  # Reject stale PII code before packaging either edition.
 SOURCE = ROOT / 'o-bulk-ocr-studio'
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'dist')
 OUT.mkdir(parents=True, exist_ok=True)

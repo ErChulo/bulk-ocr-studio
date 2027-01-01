@@ -1,5 +1,7 @@
 # Recovery audit — evidence at `85eaa3b23026680b6e0ad82775c29c4c8d32c345`
 
+Historical record for the commit named above; not the current gate decision. See `RELEASE_GATE.md`.
+
 `origin/main` was inspected before changes and remained at audited baseline `c1ed80c716007e550e66f21252befa410857a1ec`.
 
 ## Executed evidence

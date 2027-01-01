@@ -20,14 +20,25 @@ for (const edition of editions) {
   const ctx = { fileQueue: [{id:'synthetic-1',name:'case.txt',text:'Synthetic clean corpus'}], piiScanState:'not_scanned', piiScanFingerprint:null, piiExportOverride:null,
     pbgcPiiFindings:[], piiHash: s => require('node:crypto').createHash('sha256').update(s).digest('hex'),
     getPiiUnresolved: () => ctx.pbgcPiiFindings.filter(f => f.status !== 'resolved' && ['critical','high'].includes(f.severity)) };
-  for (const n of ['currentPiiFingerprint','piiScanIsCurrent','piiExportBlocked']) vm.runInNewContext(extract(html,n), ctx);
+  let message = '';
+  ctx.showToast = text => { message = text; };
+  for (const n of ['currentPiiFingerprint','piiScanIsCurrent','piiExportBlocked','piiExportGuard']) vm.runInNewContext(extract(html,n), ctx);
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: unscanned corpus blocked`);
+  assert.equal(ctx.piiExportGuard(), false);
+  assert.match(message, /Run a successful PII scan/);
   ctx.piiScanState='done'; ctx.piiScanFingerprint=ctx.currentPiiFingerprint();
   assert.equal(ctx.piiExportBlocked(), false, `${edition}: current clean scan permits export`);
   ctx.pbgcPiiFindings=[{status:'resolved',action:'redact',severity:'high'}];
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: reviewed but unapplied redaction blocks export`);
+  ctx.piiExportOverride = {acknowledgedAt: Date.now()};
+  assert.equal(ctx.piiExportGuard(), false, `${edition}: acknowledgement cannot bypass unapplied redaction`);
+  assert.match(message, /Apply the selected redactions/);
+  ctx.piiExportOverride = null;
   ctx.pbgcPiiFindings=[{status:'resolved',action:'retain',severity:'high'}];
   assert.equal(ctx.piiExportBlocked(), false, `${edition}: explicit retain decision is distinct from redaction execution`);
+  ctx.pbgcPiiFindings=[{status:'pending',action:'redact',severity:'high'}];
+  assert.equal(ctx.piiExportGuard(), false);
+  assert.match(message, /critical\/high PII finding/);
   ctx.pbgcPiiFindings=[];
   ctx.fileQueue[0].text += ' changed';
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: text edit invalidates scan`);
