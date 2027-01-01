@@ -208,6 +208,8 @@
                             file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
                             name: p.name,
                             path: p.path || p.name,
+                            sourceId: p.sourceId || null,
+                            lastModified: p.lastModified ?? null,
                             sourceFilename: p.sourceFilename || p.name,
                             pageNumber: p.pageNumber || null,
                             extractionMethod: p.extractionMethod || null,
@@ -352,26 +354,21 @@
             document.getElementById('dropZone').classList.remove('border-indigo-500', 'bg-zinc-950');
             
             const filesArray = [];
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                for (let i = 0; i < e.dataTransfer.files.length; i++) {
-                    const file = e.dataTransfer.files[i];
-                    if (isSupportedFile(file)) filesArray.push(file);
-                }
-            }
-            
-            const items = e.dataTransfer.items;
-            if (items && items.length > 0 && filesArray.length === 0) {
+            // Read all entries before the first await: the browser clears the drop data after this event.
+            const entries = Array.from(e.dataTransfer.items || [])
+                .map(item => item.webkitGetAsEntry ? item.webkitGetAsEntry() : null)
+                .filter(Boolean);
+            const files = Array.from(e.dataTransfer.files || []);
+
+            if (entries.length > 0) {
                 showLoadingSpinner('Processing Drop', 'Traversing dropped files and folders...');
                 try {
-                    for (let i = 0; i < items.length; i++) {
-                        const item = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
-                        if (item) {
-                            await traverseFileTreeAsync(item, filesArray);
-                        }
-                    }
+                    for (const entry of entries) await traverseFileTreeAsync(entry, filesArray);
                 } finally {
                     hideLoadingSpinner();
                 }
+            } else {
+                filesArray.push(...files.filter(isSupportedFile));
             }
 
             if (filesArray.length > 0) {
@@ -382,26 +379,21 @@
         }
 
         async function traverseFileTreeAsync(item, filesArray) {
-            return new Promise((resolve) => {
-                if (item.isFile) {
-                    item.file(file => {
-                        if (isSupportedFile(file)) {
-                            filesArray.push(file);
-                        }
-                        resolve();
-                    }, () => resolve());
-                } else if (item.isDirectory) {
-                    const dirReader = item.createReader();
-                    dirReader.readEntries(async entries => {
-                        for (let i = 0; i < entries.length; i++) {
-                            await traverseFileTreeAsync(entries[i], filesArray);
-                        }
-                        resolve();
-                    }, () => resolve());
-                } else {
-                    resolve();
+            if (item.isFile) {
+                const file = await new Promise(resolve => item.file(resolve, () => resolve(null)));
+                if (file && isSupportedFile(file)) {
+                    file.droppedPath = (item.fullPath || '').replace(/^\//, '');
+                    filesArray.push(file);
                 }
-            });
+            } else if (item.isDirectory) {
+                // readEntries gives a limited number of entries (100 in Chromium). Read until it gives none.
+                const reader = item.createReader();
+                for (;;) {
+                    const entries = await new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+                    if (entries.length === 0) break;
+                    for (const entry of entries) await traverseFileTreeAsync(entry, filesArray);
+                }
+            }
         }
 
         function isSupportedFile(file) {
@@ -418,15 +410,37 @@
             e.target.value = '';
         }
 
+        // Folder path of the file. A dropped file has no webkitRelativePath; traverseFileTreeAsync sets droppedPath.
+        function sourcePath(file) {
+            return file.webkitRelativePath || file.droppedPath || file.name;
+        }
+
+        // Queue items that came from this same file: equal path, name, size and modification time.
+        function itemsFromFile(file) {
+            return fileQueue.filter(f => f.path === sourcePath(file) && (f.sourceFilename || f.name) === file.name &&
+                f.size === file.size && f.lastModified === file.lastModified);
+        }
+
         async function processIncomingFiles(files) {
             let addedCount = 0;
+            const skipped = [];
+            const failed = [];
             showLoadingSpinner('Parsing Documents', 'Reading directories, parsing spreadsheets, text, and rendering PDFs...');
 
             try {
                 for (const file of files) {
                     const ext = file.name.split('.').pop().toLowerCase();
+                    const known = itemsFromFile(file);
+                    const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+                    if (known.length > 0 && !isPdf) {
+                        skipped.push(sourcePath(file));
+                        continue;
+                    }
+                    // A random ID, not a hash: a hash of a file name could reveal redacted PII.
+                    const sourceId = known[0]?.sourceId || 'source_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('');
+                    const source = { sourceId, path: sourcePath(file), lastModified: file.lastModified };
 
-                    if (ext === 'pdf' || file.type === 'application/pdf') {
+                    if (isPdf) {
                         try {
                             const arrayBuffer = await file.arrayBuffer();
                             const isFileProtocol = window.location.protocol === 'file:';
@@ -436,7 +450,12 @@
                             });
                             const pdfDoc = await loadingTask.promise;
                             
+                            // Load only the missing pages, so that an interrupted PDF can be completed.
+                            const knownPages = new Set(known.map(f => f.pageNumber));
+                            if (knownPages.size === pdfDoc.numPages) skipped.push(source.path);
+
                             for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                                if (knownPages.has(pageNum)) continue;
                                 const page = await pdfDoc.getPage(pageNum);
                                 const textContent = await page.getTextContent();
                                 const nativeItems = (textContent.items || []).filter(x => typeof x.str === 'string' && x.str.trim());
@@ -453,52 +472,50 @@
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
 
-                                const exists = fileQueue.some(f => f.name === `${file.name} (p. ${pageNum})`);
-                                if (!exists) {
-                                    const id = 'file_' + Math.random().toString(36).substring(2, 9);
-                                    const previewUrl = URL.createObjectURL(pageFile);
-                                    const itemData = {
-                                        id,
-                                        file: pageFile,
-                                        name: `${file.name} (p. ${pageNum})`,
-                                        path: file.webkitRelativePath || file.name,
-                                        sourceFilename: file.name,
-                                        pageNumber: pageNum,
-                                        extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
-                                        sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
-                                        size: file.size,
-                                        type: file.type || 'application/pdf',
-                                        isOcrNeeded: !hasUsableNativeText,
-                                        status: hasUsableNativeText ? 'completed' : 'pending',
-                                        progress: hasUsableNativeText ? 1 : 0,
-                                        text: hasUsableNativeText ? nativeText : '',
-                                        lowConfidenceWords: [],
-                                        error: null,
-                                        previewUrl
-                                    };
-                                    fileQueue.push(itemData);
-                                    
-                                    await db.pages.put({
-                                        id,
-                                        name: itemData.name,
-                                        size: itemData.size,
-                                        type: itemData.type,
-                                        path: itemData.path,
-                                        sourceFilename: itemData.sourceFilename,
-                                        pageNumber: itemData.pageNumber,
-                                        extractionMethod: itemData.extractionMethod,
-                                        sourceCoordinates: itemData.sourceCoordinates,
-                                        status: itemData.status,
-                                        text: itemData.text,
-                                        lowConfidenceWords: [],
-                                        blob: pageFile
-                                    });
+                                const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                                const previewUrl = URL.createObjectURL(pageFile);
+                                const itemData = {
+                                    id,
+                                    file: pageFile,
+                                    name: `${file.name} (p. ${pageNum})`,
+                                    ...source,
+                                    sourceFilename: file.name,
+                                    pageNumber: pageNum,
+                                    extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
+                                    sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
+                                    size: file.size,
+                                    type: file.type || 'application/pdf',
+                                    isOcrNeeded: !hasUsableNativeText,
+                                    status: hasUsableNativeText ? 'completed' : 'pending',
+                                    progress: hasUsableNativeText ? 1 : 0,
+                                    text: hasUsableNativeText ? nativeText : '',
+                                    lowConfidenceWords: [],
+                                    error: null,
+                                    previewUrl
+                                };
+                                fileQueue.push(itemData);
+                                
+                                await db.pages.put({
+                                    id,
+                                    ...source,
+                                    name: itemData.name,
+                                    size: itemData.size,
+                                    type: itemData.type,
+                                    sourceFilename: itemData.sourceFilename,
+                                    pageNumber: itemData.pageNumber,
+                                    extractionMethod: itemData.extractionMethod,
+                                    sourceCoordinates: itemData.sourceCoordinates,
+                                    status: itemData.status,
+                                    text: itemData.text,
+                                    lowConfidenceWords: [],
+                                    blob: pageFile
+                                });
 
-                                    addedCount++;
-                                }
+                                addedCount++;
                             }
                         } catch (err) {
                             console.error('Error parsing PDF:', err);
+                            failed.push(source.path);
                             showToast(`Failed to parse PDF: ${file.name}`, 'alert-circle');
                         }
                     } 
@@ -529,7 +546,7 @@
                                 id,
                                 file: thumbFile,
                                 name: file.name,
-                                path: file.name,
+                                ...source,
                                 size: file.size,
                                 type: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                                 isOcrNeeded: false,
@@ -544,6 +561,7 @@
 
                             await db.pages.put({
                                 id,
+                                ...source,
                                 name: itemData.name,
                                 size: itemData.size,
                                 type: itemData.type,
@@ -556,6 +574,7 @@
                             addedCount++;
                         } catch (err) {
                             console.error('Error parsing Word document:', err);
+                            failed.push(source.path);
                             showToast(`Failed to parse Word file: ${file.name}`, 'alert-circle');
                         }
                     }
@@ -586,7 +605,7 @@
                                 id,
                                 file: thumbFile,
                                 name: file.name,
-                                path: file.name,
+                                ...source,
                                 size: file.size,
                                 type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                                 isOcrNeeded: false,
@@ -601,6 +620,7 @@
 
                             await db.pages.put({
                                 id,
+                                ...source,
                                 name: itemData.name,
                                 size: itemData.size,
                                 type: itemData.type,
@@ -613,6 +633,7 @@
                             addedCount++;
                         } catch (err) {
                             console.error('Error parsing Excel:', err);
+                            failed.push(source.path);
                             showToast(`Failed to parse Excel file: ${file.name}`, 'alert-circle');
                         }
                     }
@@ -635,7 +656,7 @@
                                 id,
                                 file: thumbFile,
                                 name: file.name,
-                                path: file.name,
+                                ...source,
                                 size: file.size,
                                 type: file.type || 'text/plain',
                                 isOcrNeeded: false,
@@ -650,6 +671,7 @@
 
                             await db.pages.put({
                                 id,
+                                ...source,
                                 name: itemData.name,
                                 size: itemData.size,
                                 type: itemData.type,
@@ -662,44 +684,43 @@
                             addedCount++;
                         } catch (err) {
                             console.error('Error reading text file:', err);
+                            failed.push(source.path);
                             showToast(`Failed to read text file: ${file.name}`, 'alert-circle');
                         }
                     }
                     else {
-                        const exists = fileQueue.some(f => f.name === file.name);
-                        if (!exists) {
-                            const id = 'file_' + Math.random().toString(36).substring(2, 9);
-                            const previewUrl = URL.createObjectURL(file);
-                            const itemData = {
-                                id,
-                                file,
-                                name: file.name,
-                                path: file.webkitRelativePath || file.name,
-                                size: file.size,
-                                type: file.type,
-                                isOcrNeeded: true,
-                                status: 'pending',
-                                progress: 0,
-                                text: '',
-                                lowConfidenceWords: [],
-                                error: null,
-                                previewUrl
-                            };
-                            fileQueue.push(itemData);
+                        const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                        const previewUrl = URL.createObjectURL(file);
+                        const itemData = {
+                            id,
+                            file,
+                            name: file.name,
+                            ...source,
+                            size: file.size,
+                            type: file.type,
+                            isOcrNeeded: true,
+                            status: 'pending',
+                            progress: 0,
+                            text: '',
+                            lowConfidenceWords: [],
+                            error: null,
+                            previewUrl
+                        };
+                        fileQueue.push(itemData);
 
-                            await db.pages.put({
-                                id,
-                                name: itemData.name,
-                                size: itemData.size,
-                                type: itemData.type,
-                                status: 'pending',
-                                text: '',
-                                lowConfidenceWords: [],
-                                blob: file
-                            });
+                        await db.pages.put({
+                            id,
+                            ...source,
+                            name: itemData.name,
+                            size: itemData.size,
+                            type: itemData.type,
+                            status: 'pending',
+                            text: '',
+                            lowConfidenceWords: [],
+                            blob: file
+                        });
 
-                            addedCount++;
-                        }
+                        addedCount++;
                     }
                 }
             } finally {
@@ -708,11 +729,18 @@
                 updateTokenEstimate();
             }
 
+            if (addedCount > 0 || skipped.length > 0) {
+                const list = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
+                const parts = [];
+                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue & IndexedDB`);
+                if (skipped.length > 0) parts.push(`${skipped.length} file(s) skipped (already in the queue): ${list(skipped)}`);
+                if (failed.length > 0) parts.push(`${failed.length} file(s) failed: ${list(failed)}`);
+                showToast(parts.join('. '), skipped.length || failed.length ? 'alert-circle' : 'check-circle');
+            }
             if (addedCount > 0) {
                 if (fileQueue.length > 0 && !activeInspectorId) {
                     inspectFile(fileQueue[0].id);
                 }
-                showToast(`Added ${addedCount} items to queue & IndexedDB`, 'check-circle');
                 updateQueueUI();
                 renderResultsGrid();
                 updateExportButtonsState();
@@ -740,6 +768,8 @@
                         file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
                         name: p.name,
                         path: p.path || p.name,
+                        sourceId: p.sourceId || null,
+                        lastModified: p.lastModified ?? null,
                         sourceFilename: p.sourceFilename || p.name,
                         pageNumber: p.pageNumber || null,
                         extractionMethod: p.extractionMethod || null,
@@ -988,13 +1018,19 @@ previewUrl
                             item.text = ret && ret.data && ret.data.text ? ret.data.text.trim() : '';
                             
                             if (ret && ret.data && ret.data.words) {
+                                // Words are in text order. Only white space may separate a word from the one before it.
+                                let cursor = 0;
                                 lowConfList = ret.data.words
-                                    .filter(w => w.confidence < 75 && w.text && w.text.trim().length > 0)
-                                    .map(w => ({
-                                        text: w.text.trim(),
-                                        confidence: Math.round(w.confidence),
-                                        bbox: w.bbox
-                                    }));
+                                    .filter(w => w.text && w.text.trim().length > 0)
+                                    .map(w => {
+                                        const text = w.text.trim();
+                                        const at = item.text.indexOf(text, cursor);
+                                        const certain = at !== -1 && !item.text.slice(cursor, at).trim();
+                                        if (certain) cursor = at + text.length;
+                                        return { text, confidence: w.confidence, bbox: w.bbox, start: certain ? at : null };
+                                    })
+                                    .filter(w => w.confidence < 75)
+                                    .map(w => ({ ...w, confidence: Math.round(w.confidence) }));
                             }
                         }
                         item.lowConfidenceWords = lowConfList;
@@ -1367,7 +1403,7 @@ previewUrl
                 return;
             }
             activeLowConfItemId = item.id;
-            activeLowConfWords = item.lowConfidenceWords;
+            activeLowConfWords = [...item.lowConfidenceWords];
             currentLowConfIndex = 0;
             showCurrentLowConfWord();
             toggleModal('lowConfModal', true);
@@ -1443,54 +1479,58 @@ previewUrl
             img.src = safePreviewUrl(item.previewUrl);
         }
 
-        function acceptLowConfWord() {
-            const correctedVal = document.getElementById('lowConfInput').value.trim();
-            const wordObj = activeLowConfWords[currentLowConfIndex];
-            const item = fileQueue.find(f => f.id === activeLowConfItemId);
-
-            if (item && item.text) {
-                const oldText = item.text;
-                let escapedWord = wordObj.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                let regex = new RegExp('\\b' + escapedWord + '\\b', 'g');
-                if (!regex.test(oldText)) {
-                    regex = new RegExp(escapedWord, 'g');
-                }
-                item.text = oldText.replace(regex, correctedVal);
-                
-                // Remove reviewed word from lowConfidenceWords so badge clears upon completion
-                item.lowConfidenceWords.splice(currentLowConfIndex, 1);
-
-                if (activeInspectorId === item.id) {
-                    document.getElementById('inspectorTextarea').value = item.text;
-                }
-
-                db.pages.update(item.id, { text: item.text, lowConfidenceWords: item.lowConfidenceWords });
-            }
-
-            currentLowConfIndex++;
-            
-            if (currentLowConfIndex >= activeLowConfWords.length) {
-                closeLowConfWizard();
-                showToast('All low-confidence words reviewed & saved!', 'check-circle');
-                renderResultsGrid();
-                updateQueueUI();
-                if (activeInspectorId) inspectFile(activeInspectorId);
-            } else {
-                showCurrentLowConfWord();
-            }
-            updateTokenEstimate();
+        // Smallest changed range between two texts: old [start, oldEnd) became new [start, newEnd).
+        function textEdit(oldText, newText) {
+            const limit = Math.min(oldText.length, newText.length);
+            let start = 0;
+            while (start < limit && oldText[start] === newText[start]) start++;
+            let tail = 0;
+            while (tail < limit - start && oldText[oldText.length - 1 - tail] === newText[newText.length - 1 - tail]) tail++;
+            return { start, oldEnd: oldText.length - tail, newEnd: newText.length - tail };
         }
 
-        function skipLowConfWord() {
-            currentLowConfIndex++;
-            if (currentLowConfIndex >= activeLowConfWords.length) {
-                closeLowConfWizard();
-                showToast('Review completed', 'check-circle');
-                renderResultsGrid();
-                updateQueueUI();
-            } else {
-                showCurrentLowConfWord();
+        // Move word positions after an edit. A word that the edit touches gets start = null: no certain position.
+        function moveLowConfWords(words, oldText, edit) {
+            for (const word of words) {
+                const at = locateLowConfWord(oldText, word);
+                if (at === -1) word.start = null;
+                else if (at + word.text.length <= edit.start) word.start = at;
+                else word.start = at >= edit.oldEnd ? at + edit.newEnd - edit.oldEnd : null;
             }
+        }
+
+        // Position of the word in the text, or -1 if it is not certain.
+        // Records from older versions have no start. Their word is certain only if it occurs one time.
+        function locateLowConfWord(text, word) {
+            if (word.start === null) return -1;
+            if (Number.isInteger(word.start)) return text.startsWith(word.text, word.start) ? word.start : -1;
+            const first = text.indexOf(word.text);
+            return first !== -1 && text.indexOf(word.text, first + 1) === -1 ? first : -1;
+        }
+
+        function acceptLowConfWord() {
+            const corrected = document.getElementById('lowConfInput').value.trim();
+            const word = activeLowConfWords[currentLowConfIndex];
+            const item = fileQueue.find(f => f.id === activeLowConfItemId);
+            let uncertain = false;
+
+            if (item && word) {
+                const at = corrected === word.text ? 0 : locateLowConfWord(item.text || '', word);
+                uncertain = at === -1;
+                if (!uncertain) {
+                    item.lowConfidenceWords = item.lowConfidenceWords.filter(w => w !== word);
+                    if (corrected !== word.text) {
+                        const end = at + word.text.length;
+                        moveLowConfWords(item.lowConfidenceWords, item.text, { start: at, oldEnd: end, newEnd: at + corrected.length });
+                        item.text = item.text.slice(0, at) + corrected + item.text.slice(end);
+                    }
+                    if (activeInspectorId === item.id) inspectFile(item.id);
+                    db.pages.update(item.id, { text: item.text, lowConfidenceWords: item.lowConfidenceWords });
+                    updateTokenEstimate();
+                }
+            }
+            skipLowConfWord();
+            if (uncertain) showToast(`Not changed: the position of "${word.text}" is not certain. Correct it in the text editor.`, 'alert-circle');
         }
 
         function skipLowConfWord() {
@@ -1517,8 +1557,10 @@ previewUrl
             if (!activeInspectorId) return;
             const item = fileQueue.find(f => f.id === activeInspectorId);
             if (item) {
+                item.lowConfidenceWords = item.lowConfidenceWords || [];
+                moveLowConfWords(item.lowConfidenceWords, item.text || '', textEdit(item.text || '', newText));
                 item.text = newText;
-                await db.pages.update(item.id, { text: newText });
+                await db.pages.update(item.id, { text: newText, lowConfidenceWords: item.lowConfidenceWords });
                 renderResultsGrid();
                 updateTokenEstimate();
             }

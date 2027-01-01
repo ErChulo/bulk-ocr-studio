@@ -8,6 +8,9 @@
 - Use a versioned OCR model cache key, so that a browser does not reuse the old CDN model.
 - Correct the offline page title.
 - PII scan fingerprint: SHA-256 hash, not the full corpus as text. Hash a document again only when it changes. Gate behavior is unchanged.
+- File intake: load files with equal names from different folders. Before, PDF and image files after the first were lost with no message. Skip a file only if path, name, size and modification time are equal, and show a message. Name failed files in the result message. Keep the folder path for all formats.
+- Folder drop: load all files. Before, only the first 100 entries of each folder, and only the first dropped folder, were loaded.
+- Low-confidence wizard: show each word one time. Before, Accept skipped every second word. A correction now changes only the selected word, not all equal words on the page. If the position is not certain, nothing changes and a message appears.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 
