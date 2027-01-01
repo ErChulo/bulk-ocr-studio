@@ -946,7 +946,18 @@ previewUrl
             try {
                 if (needsOcr) {
                     showLoadingSpinner('Initializing Tesseract OCR', 'Loading language model data...');
-// @@include:edition/tesseract-options.js
+// @@include:edition/tesseract-paths.js
+                    const tesseractOpts = {
+                        ...tesseractPaths,
+                        // Versioned key: an older build cached a different model under the default key.
+                        cachePath: 'tessdata-4.0.0',
+                        gzip: true,
+                        logger: m => {
+                            if (m && m.status) {
+                                statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
+                            }
+                        }
+                    };
                     currentWorker = await Tesseract.createWorker(lang, 1, tesseractOpts);
                     hideLoadingSpinner();
                 }

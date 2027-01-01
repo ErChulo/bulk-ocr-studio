@@ -181,14 +181,15 @@ bulk-ocr-studio/
 ## 🛡️ License
 Distributed under the **MIT License**. See [LICENSE](LICENSE). Feel free to use, modify, and integrate into your data pipelines.
 
-## Maintain the shared PII controls
+## Change the application
 
-Edit `src/pii-engine.js` and `src/pii-modal.html`, not their generated copies. Run:
+Edit the files in `src/`. Do not edit the two `index.html` files: they are generated. Then run:
 
 ```sh
-python3 scripts/sync_pii.py
-python3 scripts/sync_pii.py --check
+python3 scripts/build_editions.py
 npm run test:unit
 ```
 
-Commit the shared sources and both generated HTML files. The unit tests and offline archive builder reject stale generated blocks, even if both editions have identical stale code. The existing CI check still compares the two embedded blocks byte for byte. The browser loads no new runtime dependency.
+Commit `src/` and both generated files. CI regenerates both editions and fails if they differ from the committed files.
+
+The editions may differ only in the edition name and in `src/editions/<edition>/`, which holds library paths. A test enforces this. The CDN edition uses the exact library and model versions of `o-bulk-ocr-studio/vendor/`; CI compares the bytes (`scripts/verify_cdn_assets.py`).

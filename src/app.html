@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@@EDITION_TITLE@@</title>
+    <title>@@EDITION_NAME@@ - Client-Side Batch OCR & Document Pipeline Studio</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%84%3C/text%3E%3C/svg%3E">
 <!-- @@include:edition/libs.html -->
     <script>
@@ -132,16 +132,6 @@
                         <select id="ocrLang" class="w-full bg-zinc-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors">
                             <option value="eng">English (eng)</option>
                             <option value="spa">Spanish (spa)</option>
-                            <option value="fra">French (fra)</option>
-                            <option value="deu">German (deu)</option>
-                            <option value="ita">Italian (ita)</option>
-                            <option value="por">Portuguese (por)</option>
-                            <option value="rus">Russian (rus)</option>
-                            <option value="jpn">Japanese (jpn)</option>
-                            <option value="chi_sim">Chinese Simplified (chi_sim)</option>
-                            <option value="kor">Korean (kor)</option>
-                            <option value="ara">Arabic (ara)</option>
-                            <option value="hin">Hindi (hin)</option>
                         </select>
                     </div>
 
@@ -545,6 +535,6 @@
     <script>
 // @@include:app.js
     </script>
-<!-- @@include:tesseract-worker.html -->
+<!-- @@include:edition/worker.html -->
 </body>
 </html>
