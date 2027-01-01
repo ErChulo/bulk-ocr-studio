@@ -181,6 +181,21 @@ bulk-ocr-studio/
 ## 🛡️ License
 Distributed under the **MIT License**. See [LICENSE](LICENSE). Feel free to use, modify, and integrate into your data pipelines.
 
+## Export structure
+
+`.jsonc` (one file) and `.jsonl` (one document on each line) have the same documents. The schema is [`schema/bulk-ocr-export.schema.json`](schema/bulk-ocr-export.schema.json).
+
+```
+documents[] > pages[] > blocks[] > paragraphs[] > lines[]
+                          |          |              rawText, confidence, lowConfidence, edited, bbox
+                          |          cleanedText
+                          type: text | table | sheet, rows[] > cells[]
+```
+
+- `rawText` is the source of truth. `cleanedText` is a convenience and can be `null`.
+- `confidence` is `null` if the text is not from OCR or was edited.
+- OCR reads a page as one uniform block. Thus a page has one text block, and more only around a table.
+
 ## Change the application
 
 Edit the files in `src/`. Do not edit the two `index.html` files: they are generated. Then run:

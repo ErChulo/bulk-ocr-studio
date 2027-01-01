@@ -236,6 +236,10 @@
                         <i data-lucide="message-square-code" class="w-4 h-4 text-amber-400"></i>
                         <span>JSONC</span>
                     </button>
+                    <button onclick="exportAsJsonl()" id="exportJsonlBtn" disabled class="inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-zinc-950 hover:bg-slate-800 disabled:bg-black disabled:text-slate-600 text-slate-200 text-xs font-semibold rounded-xl transition-colors border border-slate-750 cursor-pointer disabled:cursor-not-allowed shadow-sm">
+                        <i data-lucide="message-square-code" class="w-4 h-4 text-amber-400"></i>
+                        <span>JSONL</span>
+                    </button>
                 </div>
             </div>
 
@@ -510,7 +514,7 @@
                 <p class="font-semibold text-slate-200">How to use this app for Downstream LLMs & RAG:</p>
                 <div class="bg-black border border-slate-800 p-4 rounded-2xl space-y-2">
                     <ul class="list-disc pl-4 space-y-1.5 text-slate-400">
-                        <li><strong>Consistent Output Naming:</strong> All ZIP, TXT, JSON, and JSONC exports automatically follow the format `batch-yyyy-mm-dd_hh-mm[am/pm]` based on system time.</li>
+                        <li><strong>Consistent Output Naming:</strong> All ZIP, TXT, JSON, JSONC, and JSONL exports automatically follow the format `batch-yyyy-mm-dd_hh-mm[am/pm]` based on system time.</li>
                         <li><strong>Low-Confidence Review Wizard:</strong> Automatically isolates words with confidence &lt; 75%, letting you review and correct them word-by-word like Adobe Acrobat.</li>
                         <li><strong>RegEx Search:</strong> Toggle the `.* RegEx` button in the search bar to query extracted text using regular expressions.</li>
                         <li><strong>IndexedDB Persistence:</strong> Work survives page refreshes and never freezes your browser.</li>

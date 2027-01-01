@@ -528,7 +528,7 @@
             return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
         }
 
-        function redactReviewedText(source, findings) {
+        function redactReviewedText(source, findings, edits = []) {
             const text = String(source == null ? '' : source);
             const intervals = [];
             for (const f of findings || []) {
@@ -555,6 +555,7 @@
             for (const interval of union.reverse()) {
                 const replacement = interval.erase ? '[ERASED]' : '[REDACTED_' + interval.type + ']';
                 result = result.slice(0, interval.start) + replacement + result.slice(interval.end);
+                edits.unshift({ start: interval.start, oldEnd: interval.end, newEnd: interval.start + replacement.length });
             }
             return result;
         }
@@ -766,7 +767,10 @@
                         // Snapshot all scanned fields, including those without findings, for the atomic write.
                         original[field] = String(item[field] == null ? '' : item[field]);
                         const selected = itemFindings.filter(f => (f.field || 'text') === field);
-                        if (selected.length) patch[field] = redactReviewedText(original[field], selected);
+                        if (!selected.length) continue;
+                        const edits = [];
+                        patch[field] = redactReviewedText(original[field], selected, edits);
+                        if (field === 'text') patch.layout = item.layout ? moveLayout(item.layout, edits, patch.text) : null;
                     }
                     if (itemFindings.some(f => !['text', 'name', 'path', 'sourceFilename', 'error', 'type'].includes(f.field || 'text')))
                         throw new Error('Redaction source is stale or absent');

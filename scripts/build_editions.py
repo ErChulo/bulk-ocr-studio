@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate both index.html editions from src/, or check them without writes.
+"""Generate both index.html editions from src/ and copy the export schema, or check them without writes.
 
 Markers in src/ (an include marker must be alone on its line):
   @@include:PATH      contents of src/PATH; edition/PATH reads src/editions/<edition>/PATH
@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITIONS = {'cdn': 'bulk-ocr-app/index.html', 'offline': 'o-bulk-ocr-studio/index.html'}
+COPIES = {'schema/bulk-ocr-export.schema.json': 'o-bulk-ocr-studio/bulk-ocr-export.schema.json'}
 TEMPLATE = 'app.html'
 INCLUDE = re.compile(rb'^[ \t]*(?:<!--|//|/\*)[ \t]*@@include:([^\s*]+)[ \t]*(?:-->|\*/)?\n', re.M)
 TOKEN = re.compile(rb'@@([A-Z][A-Z_]*)@@')
@@ -50,6 +51,7 @@ def render(edition, root=ROOT):
 def build(root=ROOT, check=False):
     """Render both editions before any write. Return the paths that differ from src/."""
     outputs = [(root / path, path, render(edition, root)) for edition, path in EDITIONS.items()]
+    outputs += [(root / path, path, (root / source).read_bytes()) for source, path in COPIES.items()]
     stale = [(file, path, data) for file, path, data in outputs if not file.is_file() or file.read_bytes() != data]
     if check and stale:
         raise ValueError('Generated editions differ from src/: ' + ', '.join(path for _, path, _ in stale) +

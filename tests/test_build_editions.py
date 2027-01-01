@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from build_editions import EDITIONS, ROOT, build, render
+from build_editions import COPIES, EDITIONS, ROOT, build, render
 
 
 class BuildEditionsTests(unittest.TestCase):
@@ -17,9 +17,12 @@ class BuildEditionsTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         shutil.copytree(ROOT / 'src', self.root / 'src')
+        shutil.copytree(ROOT / 'schema', self.root / 'schema')
         shutil.copyfile(ROOT / 'VERSION', self.root / 'VERSION')
         for path in EDITIONS.values():
             (self.root / path).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / path, self.root / path)
+        for path in COPIES.values():
             shutil.copyfile(ROOT / path, self.root / path)
 
     def snapshot(self):
@@ -52,6 +55,13 @@ class BuildEditionsTests(unittest.TestCase):
                 self.assertEqual(self.snapshot(), edited, 'check mode must not write')
                 self.assertEqual(build(self.root), [path])
                 self.assertEqual(self.snapshot(), before)
+
+    def test_changed_schema_copy_is_rejected(self):
+        [path] = COPIES.values()
+        (self.root / path).write_bytes(b'{}')
+        with self.assertRaisesRegex(ValueError, path):
+            build(self.root, check=True)
+        self.assertEqual(build(self.root), [path])
 
     def test_source_change_reaches_both_editions(self):
         self.replace('src/app.js', b'function exportAsJson()', b'function exportAsJson(/* edited */)')
