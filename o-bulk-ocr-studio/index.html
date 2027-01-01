@@ -1955,26 +1955,21 @@
             document.getElementById('dropZone').classList.remove('border-indigo-500', 'bg-zinc-950');
             
             const filesArray = [];
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                for (let i = 0; i < e.dataTransfer.files.length; i++) {
-                    const file = e.dataTransfer.files[i];
-                    if (isSupportedFile(file)) filesArray.push(file);
-                }
-            }
-            
-            const items = e.dataTransfer.items;
-            if (items && items.length > 0 && filesArray.length === 0) {
+            // Read all entries before the first await: the browser clears the drop data after this event.
+            const entries = Array.from(e.dataTransfer.items || [])
+                .map(item => item.webkitGetAsEntry ? item.webkitGetAsEntry() : null)
+                .filter(Boolean);
+            const files = Array.from(e.dataTransfer.files || []);
+
+            if (entries.length > 0) {
                 showLoadingSpinner('Processing Drop', 'Traversing dropped files and folders...');
                 try {
-                    for (let i = 0; i < items.length; i++) {
-                        const item = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
-                        if (item) {
-                            await traverseFileTreeAsync(item, filesArray);
-                        }
-                    }
+                    for (const entry of entries) await traverseFileTreeAsync(entry, filesArray);
                 } finally {
                     hideLoadingSpinner();
                 }
+            } else {
+                filesArray.push(...files.filter(isSupportedFile));
             }
 
             if (filesArray.length > 0) {
@@ -1985,26 +1980,21 @@
         }
 
         async function traverseFileTreeAsync(item, filesArray) {
-            return new Promise((resolve) => {
-                if (item.isFile) {
-                    item.file(file => {
-                        if (isSupportedFile(file)) {
-                            filesArray.push(file);
-                        }
-                        resolve();
-                    }, () => resolve());
-                } else if (item.isDirectory) {
-                    const dirReader = item.createReader();
-                    dirReader.readEntries(async entries => {
-                        for (let i = 0; i < entries.length; i++) {
-                            await traverseFileTreeAsync(entries[i], filesArray);
-                        }
-                        resolve();
-                    }, () => resolve());
-                } else {
-                    resolve();
+            if (item.isFile) {
+                const file = await new Promise(resolve => item.file(resolve, () => resolve(null)));
+                if (file && isSupportedFile(file)) {
+                    file.droppedPath = (item.fullPath || '').replace(/^\//, '');
+                    filesArray.push(file);
                 }
-            });
+            } else if (item.isDirectory) {
+                // readEntries gives a limited number of entries (100 in Chromium). Read until it gives none.
+                const reader = item.createReader();
+                for (;;) {
+                    const entries = await new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+                    if (entries.length === 0) break;
+                    for (const entry of entries) await traverseFileTreeAsync(entry, filesArray);
+                }
+            }
         }
 
         function isSupportedFile(file) {

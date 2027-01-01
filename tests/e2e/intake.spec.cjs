@@ -38,6 +38,31 @@ for(const edition of editions){
   await page.locator('#fileInput').setInputFiles([{name:'bad.docx',mimeType:'',buffer:Buffer.from('not a document')},{name:'good.txt',mimeType:'text/plain',buffer:Buffer.from('text')}]);
   await expect(toast(page)).toContainText('Added 1 items');await expect(toast(page)).toContainText('1 file(s) failed: bad.docx');
  });
+ test(`${edition}: a dropped folder gives all files, not only the first 100`,async({page})=>{
+  await openEdition(page,edition);
+  const result=await page.evaluate(async()=>{
+   const file=(dir,i)=>({isFile:true,fullPath:`/drop/${dir}/scan.txt`,file:ok=>ok(new File(['x'+i],'scan.txt',{type:'text/plain',lastModified:1}))});
+   const entries=Array.from({length:250},(_,i)=>file('d'+i,i));
+   const folder={isDirectory:true,createReader:()=>({readEntries:ok=>setTimeout(()=>ok(entries.splice(0,100)),0)})};
+   const files=[];await traverseFileTreeAsync(folder,files);const found=files.length;await processIncomingFiles(files.slice(0,3));
+   return {found,paths:fileQueue.map(f=>f.path)};
+  });
+  expect(result).toEqual({found:250,paths:['drop/d0/scan.txt','drop/d1/scan.txt','drop/d2/scan.txt']});
+ });
+ test(`${edition}: a drop of two folders and a file loads all of them`,async({page})=>{
+  await openEdition(page,edition);
+  await page.evaluate(async()=>{
+   let live=true;const make=name=>new File([name],name,{type:'text/plain',lastModified:1});
+   const fileEntry=(fullPath,name)=>({isFile:true,fullPath,file:ok=>setTimeout(()=>ok(make(name)),0)});
+   const folder=dir=>{const list=[fileEntry(`/${dir}/scan.txt`,'scan.txt')];return {isDirectory:true,createReader:()=>({readEntries:ok=>setTimeout(()=>ok(list.splice(0)),0)})};};
+   const entries=[folder('a'),folder('b'),fileEntry('/top.txt','top.txt')];
+   // As in the browser: the drop data is readable only during the event, and `files` has folders as unsupported files.
+   const items=entries.map(x=>({webkitGetAsEntry:()=>live?x:null}));
+   const done=handleDrop({preventDefault(){},stopPropagation(){},dataTransfer:{items,files:[new File([],'a'),new File([],'b'),make('top.txt')]}});
+   live=false;await done;
+  });
+  await expect.poll(()=>page.evaluate(()=>fileQueue.map(f=>f.path))).toEqual(['a/scan.txt','b/scan.txt','top.txt']);
+ });
  test(`${edition}: redaction removes a secret file path from the queue and the stored record`,async({page})=>{
   await openEdition(page,edition);
   await page.evaluate(async()=>{const f=new File(['text'],'SSN 234-56-7890.txt',{type:'text/plain'});await processIncomingFiles([f]);await runPbgcPiiScan();for(const x of [...pbgcPiiFindings])await updateFindingAction(x.id,'redact');await applyRedactionsToQueue();await applyRedactionsToQueue();});
