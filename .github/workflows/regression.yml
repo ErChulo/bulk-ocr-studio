@@ -17,7 +17,7 @@ jobs:
       - name: Regenerate both editions and reject drift from src/
         run: |
           python3 scripts/build_editions.py
-          git diff --exit-code -- bulk-ocr-app/index.html o-bulk-ocr-studio/index.html o-bulk-ocr-studio/bulk-ocr-export.schema.json
+          git diff --exit-code -- bulk-ocr-app/index.html o-bulk-ocr-studio/index.html o-bulk-ocr-studio/bulk-ocr-export.schema.json o-bulk-ocr-studio/KNOWN_LIMITATIONS.md
       - name: Unit and static checks
         run: |
           npm run test:unit

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased - v1.11.0
+## v1.11.0 (not released)
+
+For the release status, see `RELEASE_GATE.md`.
 
 - Generate both editions from one source in `src/`. CI rejects drift. This replaces the PII-only comparison.
 - CDN edition: pin all libraries to the exact offline versions. Use the same OCR models as the offline edition (`4.0.0`, not `4.0.0_best_int`). OCR results can differ from rc.2 in this edition.
@@ -16,6 +18,10 @@
 - Tables: export rows and cells only if the structure is certain (CSV, spreadsheets, and strictly aligned OCR or PDF lines with a numeric column). Otherwise the lines stay as they are.
 - JSONL export: one document on each line, behind the same PII export gate.
 - The stored structure holds positions only, not text. Thus a redaction applies to all exports. If cleaned text shows a PII pattern that the raw text does not show, it is omitted and marked `pii_check`.
+- Third-party notices: add `dingbat-to-unicode` and `eastasianwidth`. One record stays open: `dlv@1.1.3` has no notice upstream.
+- `RELEASE_GATE.md` is the only status source. Remove status text and stale claims from the other documents, for example the LLM schema and prompt editor, which the application does not have.
+- GitHub Pages: stop the publication of `offline.html`. It could not work without the `vendor/` files. The offline ZIP is the only offline distribution.
+- Remove `scripts/sync_pii.py`. `scripts/build_editions.py` replaces it.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 

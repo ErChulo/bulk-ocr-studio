@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate both index.html editions from src/ and copy the export schema, or check them without writes.
+"""Generate both index.html editions from src/ and copy the shared files, or check them without writes.
 
 Markers in src/ (an include marker must be alone on its line):
   @@include:PATH      contents of src/PATH; edition/PATH reads src/editions/<edition>/PATH
@@ -13,7 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITIONS = {'cdn': 'bulk-ocr-app/index.html', 'offline': 'o-bulk-ocr-studio/index.html'}
-COPIES = {'schema/bulk-ocr-export.schema.json': 'o-bulk-ocr-studio/bulk-ocr-export.schema.json'}
+COPIES = {'schema/bulk-ocr-export.schema.json': 'o-bulk-ocr-studio/bulk-ocr-export.schema.json',
+          'KNOWN_LIMITATIONS.md': 'o-bulk-ocr-studio/KNOWN_LIMITATIONS.md'}
 TEMPLATE = 'app.html'
 INCLUDE = re.compile(rb'^[ \t]*(?:<!--|//|/\*)[ \t]*@@include:([^\s*]+)[ \t]*(?:-->|\*/)?\n', re.M)
 TOKEN = re.compile(rb'@@([A-Z][A-Z_]*)@@')

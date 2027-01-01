@@ -35,5 +35,17 @@ class ArchiveNotices(unittest.TestCase):
         with archive() as z:
             self.assertEqual(verify_notices(z, index)[0], len(entries))
 
+    def test_unresolved_records_are_documented(self):
+        # Each open record has one entry in the inventory; no component is both open and supplied.
+        index = json.loads((ROOT / INDEX).read_bytes())
+        inventory = (ROOT / INVENTORY).read_text(encoding="utf-8")
+        section = inventory.split("### Unresolved notice and provenance items")[-1]
+        names = {record.split(":")[0] for record in index["unresolved"]}
+        self.assertEqual(names, {"dlv@1.1.3"})
+        for record in index["unresolved"]:
+            self.assertIn("- " + record + "\n", section)
+        self.assertFalse(names & {r["component"] for r in index["notices"]})
+
+
 if __name__ == "__main__":
     unittest.main()

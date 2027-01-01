@@ -18,6 +18,7 @@ class BuildEditionsTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         shutil.copytree(ROOT / 'src', self.root / 'src')
         shutil.copytree(ROOT / 'schema', self.root / 'schema')
+        shutil.copyfile(ROOT / 'KNOWN_LIMITATIONS.md', self.root / 'KNOWN_LIMITATIONS.md')
         shutil.copyfile(ROOT / 'VERSION', self.root / 'VERSION')
         for path in EDITIONS.values():
             (self.root / path).parent.mkdir(parents=True)
@@ -56,12 +57,13 @@ class BuildEditionsTests(unittest.TestCase):
                 self.assertEqual(build(self.root), [path])
                 self.assertEqual(self.snapshot(), before)
 
-    def test_changed_schema_copy_is_rejected(self):
-        [path] = COPIES.values()
-        (self.root / path).write_bytes(b'{}')
-        with self.assertRaisesRegex(ValueError, path):
-            build(self.root, check=True)
-        self.assertEqual(build(self.root), [path])
+    def test_changed_copy_is_rejected(self):
+        self.assertEqual(set(COPIES), {'schema/bulk-ocr-export.schema.json', 'KNOWN_LIMITATIONS.md'})
+        for path in COPIES.values():
+            (self.root / path).write_bytes(b'{}')
+            with self.assertRaisesRegex(ValueError, path):
+                build(self.root, check=True)
+            self.assertEqual(build(self.root), [path])
 
     def test_source_change_reaches_both_editions(self):
         self.replace('src/app.js', b'function exportAsJson()', b'function exportAsJson(/* edited */)')
