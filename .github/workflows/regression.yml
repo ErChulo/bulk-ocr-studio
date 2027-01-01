@@ -37,6 +37,7 @@ jobs:
           python3 -m zipfile -e dist/Bulk-OCR-Studio-Offline.zip extracted
           test -f extracted/o-bulk-ocr-studio/index.html
           python3 scripts/verify_offline_archive.py dist/Bulk-OCR-Studio-Offline.zip
+          echo "::notice title=Offline ZIP SHA-256::$(sha256sum < dist/Bulk-OCR-Studio-Offline.zip | cut -c1-64)"
       - uses: actions/upload-artifact@v4
         with:
           name: offline-distribution
