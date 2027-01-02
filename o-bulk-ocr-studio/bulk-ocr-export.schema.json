@@ -144,10 +144,11 @@
           "enum": [
             "native_pdf_text",
             "pdf_ocr",
+            "hybrid",
             "mixed",
             null
           ],
-          "description": "mixed: the PDF has pages of both types."
+          "description": "hybrid: text from the PDF and from OCR on one page. mixed: the pages have different methods."
         },
         "mimeType": {
           "type": "string"
@@ -201,6 +202,7 @@
         "pageNumber",
         "itemId",
         "structureSource",
+        "review",
         "blocks"
       ],
       "properties": {
@@ -214,10 +216,47 @@
         "itemId": {
           "type": "string"
         },
+        "review": {
+          "description": "null: no doubt that the page is complete. Otherwise the user reviewed the page for these reasons.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reasons",
+                "reviewedAt"
+              ],
+              "properties": {
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "ocr_failed",
+                      "no_text_found",
+                      "content_not_read",
+                      "low_confidence",
+                      "text_layer_differs",
+                      "older_version",
+                      "form_value_not_shown"
+                    ]
+                  },
+                  "minItems": 1
+                },
+                "reviewedAt": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
         "structureSource": {
           "enum": [
             "ocr",
             "pdf_text",
+            "hybrid",
             "spreadsheet",
             "csv",
             "text"
@@ -347,7 +386,7 @@
             "string",
             "null"
           ],
-          "description": "Words divided at line ends are joined. White space is uniform, but it does not change between two digits."
+          "description": "Words divided at line ends are joined. White space is uniform, but it does not change next to a digit."
         },
         "cleanedTextOmitted": {
           "enum": [

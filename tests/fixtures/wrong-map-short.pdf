@@ -1,0 +1,38 @@
+%PDF-1.6
+1 0 obj
+<</Type/Catalog/Pages 2 0 R>>
+endobj
+2 0 obj
+<</Type/Pages/Count 1/Kids[3 0 R]>>
+endobj
+3 0 obj
+<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>
+endobj
+4 0 obj
+<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding/ToUnicode 6 0 R>>
+endobj
+5 0 obj
+<</Length 114>>
+stream
+BT /F1 14 Tf 60 700 Td (This page has the usual text and it shows one number) Tj 0 -40 Td (SSN: 219-09-9999) Tj ET
+endstream
+endobj
+6 0 obj
+<</Length 219>>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfrange <20> <2F> <0020> <30> <7A> <0031> endbfrange endcmap end end
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000054 00000 n 
+0000000105 00000 n 
+0000000217 00000 n 
+0000000321 00000 n 
+0000000484 00000 n 
+trailer<</Size 7/Root 1 0 R>>
+startxref
+752
+%%EOF

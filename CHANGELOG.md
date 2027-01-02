@@ -30,6 +30,18 @@ For the release status, see `RELEASE_GATE.md`.
   - Cleaned text and table cells are omitted if they show a PII value in a form that the raw text does not have.
   - An edit of spreadsheet text does not put data under the wrong sheet. If a sheet title is lost, the export uses plain text blocks.
   - File intake continues in memory if browser storage is blocked or full, with a warning. Before, the intake stopped with no message, and files were lost.
+- **Complete PDF pages:**
+  - Before, 30 characters of PDF text marked a page as complete. A scanned body below a searchable header was lost without a message, and the PII scan did not see it. Now the visible content decides. OCR reads the content that the PDF text does not cover, and the app merges both without duplicates (`extractionMethod`: `hybrid`).
+  - An invisible text layer, or the text of a page with a large image, is compared with the OCR text.
+  - **Export gate (owner decision):** a page that can be incomplete shows a warning and blocks all exports until the user marks that page as reviewed. The PII acknowledgment does not replace this review. Blank pages do not block.
+  - **Export gate (owner decision):** an item that is not read yet, was stopped, or failed without a review blocks all exports. Before, most exports left it out and did not tell the user.
+  - Text on a fill-in line, or below a diagonal watermark, is read. Vertical text, pale text, small text on a large sheet, a form value that the app cannot show, text with a wrong character map, a value on printed placeholder text, tilted stamps, and short light text on a dark or mid-tone label cause a review.
+  - **Force OCR** for one page or all pages of a PDF.
+  - PDF pages that an older version read from PDF text need a review.
+  - Export: `pages[].review`, and `review` in the flat JSON.
+- **OCR starts after a normal double-click.** Before, the offline edition needed a browser flag that only the tests had. The OCR engine and the models are now in `vendor/ocr/` as script data.
+- Stop puts the current page back in the queue. A quick Start after Stop cannot mark an unread page as completed. A damaged OCR file gives an error; before, the app waited without an end.
+- Load Saved Batch keeps items that are in memory only. Redaction works if the storage is full. A change that cannot be stored gives a warning and does not stop OCR.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 

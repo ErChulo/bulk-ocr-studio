@@ -48,7 +48,7 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
  t('cleaned text that shows new PII is omitted; known PII is not new',()=>{
   const p=page('mail joe@exam-\nple.com now\n\nother  text\n\nSSN: 123-45-6789\nand  SSN: 234-56-\n7890');
   assert.deepEqual(p.blocks.map(b=>[b.paragraphs[0].cleanedText,b.paragraphs[0].cleanedTextOmitted]).slice(0,2),[[null,'pii_check'],['other text',null]]);
-  const q=page('SSN: 123-45-6789\nand  more');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'SSN: 123-45-6789 and more');
+  const q=page('SSN: 123-45-6789\nand  more');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'SSN: 123-45-6789\nand more');
  });
  t('random edits keep all text, never old text, and mark touched lines only',()=>{
   let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
@@ -135,8 +135,9 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
  });
  t('C1, C3: cleaning does not change white space between digits, thus it cannot restore a redacted form',()=>{
   const sheet='--- EXCEL SPREADSHEET: f.xlsx ---\n\n[Sheet: A]\n[REDACTED_PHONE]\nx\n212\n\n555-0187';const p=page(sheet,{kind:'spreadsheet',sheets:[sheet.indexOf('[Sheet')]});assert(!JSON.stringify(p).includes('212\\n555-0187'));
-  const q=page('[REDACTED_SSN] and  219  09 99994111 end');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'[REDACTED_SSN] and 219  09 99994111 end');
-  assert.equal(page('in\tthe  year 2001\nand\u00a0more').blocks[0].paragraphs[0].cleanedText,'in the year 2001 and more');
+  const q=page('[REDACTED_SSN] and  219  09 99994111 end');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'[REDACTED_SSN] and  219  09 99994111 end');
+  assert(!JSON.stringify(page('Home [REDACTED_PHONE]\n\nRef (212)\n555-01874')).includes('(212) 555-0187'),'F1');
+  assert.equal(page('in\tthe  year 2001\nand\u00a0more').blocks[0].paragraphs[0].cleanedText,'in the year 2001\nand more');
  });
  t('C4: a line does not show a value that the scan of the page did not report',()=>{
   const text='card 4111 1111 4111 1111 12345678 end of the line';const cut=text.indexOf('4111 1111 12');const line=(start,end)=>({start,end,confidence:null,bbox:null,block:0,paragraph:0,edited:false});

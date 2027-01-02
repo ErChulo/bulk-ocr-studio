@@ -38,7 +38,7 @@ for(const edition of editions){
   expect(docs['two-page.pdf'].pages.map(p=>p.pageNumber)).toEqual([1,2]);expect(docs['two-page.pdf']).toMatchObject({sourcePageCount:2,pagesNotExported:[]});
   expect(docs['table.csv'].pages[0].blocks[0].rows).toEqual([{cells:['name','amount']},{cells:['Synthetic','$123.45']}]);
   for(const n of ['sample.xls','sample.xlsx','sample.xlsm']){const sheet=docs[n].pages[0].blocks.find(b=>b.type==='sheet');expect(sheet.name).toBeTruthy();expect(JSON.stringify(sheet.rows)).toContain('98765');}
-  const flat=JSON.parse((await save(page,'#exportJsonBtn')).text);expect(flat).toHaveLength(17);expect(Object.keys(flat[0])).toEqual(['id','name','path','sourceFilename','pageNumber','extractionMethod','size','type','status','text','lowConfidenceWordsCount','error']);
+  const flat=JSON.parse((await save(page,'#exportJsonBtn')).text);expect(flat).toHaveLength(17);expect(Object.keys(flat[0])).toEqual(['id','name','path','sourceFilename','pageNumber','extractionMethod','size','type','status','text','lowConfidenceWordsCount','error','review']);
   expect(net.unexpected).toEqual([]);
  });
  test(`${edition}: OCR table and cleaned text; reload keeps them; redaction removes the value from all exports`,async({page})=>{

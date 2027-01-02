@@ -590,6 +590,10 @@
         }
 
         function piiExportBlocked() {
+            // An item that is not read is absent from most exports. All items must be read first.
+            if ((fileQueue || []).some(f => f.status === 'pending' || f.status === 'processing' || (f.status === 'error' && !f.review))) return true;
+            // A page that can be incomplete needs the review of that page. The PII acknowledgment does not replace it.
+            if ((fileQueue || []).some(f => f.review && !f.review.reviewedAt)) return true;
             if (!piiScanIsCurrent()) return true;
             const redactionPending = pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved');
             return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
@@ -669,7 +673,8 @@
                                 }
                                 if (--remaining === 0) {
                                     records.forEach(row => store.put(row));
-                                    tx.objectStore(META_STORE).put({}, 'piiReviewMap');
+                                    // No stored record: all items are in memory only. A full storage must not stop the redaction.
+                                    if (records.length) tx.objectStore(META_STORE).put({}, 'piiReviewMap');
                                 }
                             } catch (error) { abort(error); }
                         };
@@ -684,7 +689,13 @@
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
         function piiExportGuard() {
             if (piiExportBlocked()) {
-                const reason = !piiScanIsCurrent()
+                const pages = (fileQueue || []).filter(f => f.review && !f.review.reviewedAt);
+                const unread = (fileQueue || []).filter(f => f.status === 'pending' || f.status === 'processing' || (f.status === 'error' && !f.review));
+                const reason = unread.length
+                    ? unread.length + ' item(s) are not read yet. Select Process, or clear the queue: ' + unread[0].name + (unread.length > 1 ? ', …' : '')
+                    : pages.length
+                    ? pages.length + ' page(s) can be incomplete. Open and review: ' + pages[0].name + (pages.length > 1 ? ', …' : '')
+                    : !piiScanIsCurrent()
                     ? 'Run a successful PII scan for the current corpus before export.'
                     : pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved')
                         ? 'Apply the selected redactions, then run the scan again.'

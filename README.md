@@ -135,8 +135,7 @@ bulk-ocr-studio/
 │   ├── index.html              # Offline air-gapped edition (generated)
 │   ├── README.md               # Offline edition documentation
 │   └── vendor/                 # 100% vendored libraries (zero CDN calls)
-│       ├── core/               # Tesseract WASM binaries
-│       ├── langs/              # eng + spa traineddata offline models
+│       ├── ocr/                # Tesseract engine and eng + spa models, as script data
 │       └── *.js                # Tesseract, PDF.js, SheetJS, mammoth, zip.js, Lucide
 ├── design-system/
 │   └── MASTER.md               # Global design tokens and architecture standards

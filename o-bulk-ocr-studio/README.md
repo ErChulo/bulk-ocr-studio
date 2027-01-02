@@ -20,7 +20,7 @@ All core JavaScript libraries—including **Tesseract.js**, **PDF.js**, **SheetJ
 
 ## 🚀 Quick Start
 
-1. Open `o-bulk-ocr-studio/index.html` directly in a managed desktop browser. CI uses Chromium with a file-access flag. Normal managed-browser compatibility is not verified; do not bypass policy.
+1. Open `o-bulk-ocr-studio/index.html` directly in a managed desktop browser. CI does this in the installed Edge and Chrome on Windows, without security flags. Managed-browser compatibility is not verified; do not bypass policy.
 2. Add PNG, JPG, WEBP, BMP, GIF (first frame only), PDF, DOCX/DOCM/DOTM, XLS/XLSX/XLSM, CSV, TXT, or Markdown files. Legacy DOC, XLSB, and TIFF are not supported.
 3. Review low-confidence words, run the PII scan, and export `.jsonc` or `.jsonl`.
 

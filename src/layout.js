@@ -1,7 +1,7 @@
         // Document structure: pages -> blocks -> paragraphs -> lines.
         // A stored layout holds offsets into item.text, never text. The PII scan reads item.text only, so a
         // second copy could keep redacted values. All exported text is cut from the scanned text.
-        //   { kind: 'ocr' | 'pdf_text', lines: [{ start, end, confidence, bbox, block, paragraph, edited, cells? }] }
+        //   { kind: 'ocr' | 'pdf_text' | 'hybrid', lines: [{ start, end, confidence, bbox, block, paragraph, edited, cells? }] }
         //   { kind: 'spreadsheet', sheets: [start of each "[Sheet: name]" line] }
         //   { kind: 'csv' }        other formats: null, and the structure comes from the text
         const LOW_CONFIDENCE = 75;
@@ -370,12 +370,12 @@
             return { source: 'text', blocks };
         }
 
-        // Join a word that a hyphen divides at a line end, and make white space uniform. White space between two digits
+        // Join a word that a hyphen divides at a line end, and make white space uniform. White space next to a digit
         // does not change: a changed form could show a value that the user redacted in that form.
         function cleanText(raw, keepLines) {
             const joined = keepLines ? raw : raw.replace(/(\p{L})[-\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, '$1');
             return joined.trim().replace(/\s+/g, (space, at, all) =>
-                /\d/.test(all[at - 1]) && /\d/.test(all[at + space.length] || '') ? space : keepLines && /[\r\n]/.test(space) ? '\n' : ' ');
+                /\d/.test(all[at - 1] + (all[at + space.length] || '')) ? space : keepLines && /[\r\n]/.test(space) ? '\n' : ' ');
         }
 
         // Export form of one page. Cleaned text can show PII that the scan of the raw text did not see, for
@@ -472,7 +472,7 @@
                     extractedText,
                     sourcePageCount: pageCount,
                     pagesNotExported: isPdf ? Array.from({ length: pageCount }, (_, i) => i + 1).filter(n => !done.has(n)) : [],
-                    pages: items.map(exportPage)
+                    pages: items.map(item => ({ ...exportPage(item), review: item.review || null }))
                 });
             }
             return documents;

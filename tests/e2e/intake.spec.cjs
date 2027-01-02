@@ -117,4 +117,10 @@ for(const edition of editions){
   await openEdition(page,edition);await page.evaluate(()=>{showToast('short');setTimeout(()=>showToast('w '.repeat(60)),1500);});await page.waitForTimeout(4200);
   expect(await page.locator('#toast').evaluate(e=>e.classList.contains('opacity-0'))).toBe(false);
  });
+ test(`${edition}: items that are in memory only stay after Load Saved Batch, and can be redacted if storage is full`,async({page})=>{
+  await openEdition(page,edition);await page.evaluate(async()=>{await processIncomingFiles([new File(['stored'],'a.txt')]);window.realPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=()=>{throw new DOMException('full','QuotaExceededError');};await processIncomingFiles([new File(['SSN: 219-09-9999'],'b.txt')]);await loadBatchFromDB();});
+  expect((await queue(page)).map(f=>f.name)).toEqual(['a.txt','b.txt']);
+  await page.evaluate(async()=>{await runPbgcPiiScan();await piiBulkResolve();await applyRedactionsToQueue();await applyRedactionsToQueue();});
+  expect(await page.evaluate(()=>fileQueue[1].text)).toBe('SSN: [REDACTED_SSN]');await expect(toast(page)).toContainText('in memory only');
+ });
 }

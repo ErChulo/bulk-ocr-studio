@@ -12,3 +12,7 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #475569;
         }
+        /* Page image for the review of a page */
+        #inspectorImage { cursor: zoom-in; }
+        #inspectorPreviewContainer.page-image-large { position: fixed; inset: 1rem; z-index: 60; height: auto; display: block; overflow: auto; }
+        #inspectorPreviewContainer.page-image-large #inspectorImage { width: 100%; max-width: none; max-height: none; cursor: zoom-out; }
