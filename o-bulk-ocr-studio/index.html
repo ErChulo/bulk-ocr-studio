@@ -1719,9 +1719,10 @@
         // Places where the text of a page can end (last) or start. A page number, or a line that the other pages also have
         // at this edge, can be a footer or a header: the place before or after it is also possible.
         function pageEdges(lines, others, last) {
-            const edge = all => last ? all.slice(-3).reverse() : all.slice(0, 3);
-            const form = line => line.text.replace(/\d+/g, '#').toLowerCase();
-            const repeated = new Set(others.flatMap(all => edge(all).map(form)).filter(f => /\p{L}{3}/u.test(f)));
+            const edge = all => last ? all.slice(-5).reverse() : all.slice(0, 5);
+            const date = /^\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}$/;
+            const form = line => date.test(line.text) ? line.text : line.text.replace(/\d+/g, '#').toLowerCase();
+            const repeated = new Set(others.flatMap(all => edge(all).map(form)).filter(f => date.test(f) || /\p{L}{3}/u.test(f)));
             const places = [];
             for (const line of edge(lines)) {
                 // "Page 3 of 9" is never a part of a value. "12" can be one.
@@ -1737,7 +1738,7 @@
         function dividedValueIsClear(type, left, gap, right, context) {
             // The break can replace a separator.
             const has = form => (gap ? ['-', '.', ' '] : ['']).some(g => form.test(left + g + right));
-            const label = (type === 'PHONE' ? /(?:phone|\btel|\bfax|\bcell|mobile)[^\d\n]{0,20}$/i : /(?:\bssn|social security|\bein|\btin|\btax(?:payer)? id|routing|\baba)[^\d\n]{0,20}$/i).test(context);
+            const label = (type === 'PHONE' ? /(?:phone|\btel|\bfax|\bcell|mobile)[^\d]{0,20}$/i : /(?:\bssn|\bs\.s\.n|\bss ?#|\bsoc(?:ial)?\.? sec|\bein|\btin|\btax(?:payer)? id|routing|\baba)[^\d]{0,20}$/i).test(context);
             switch (type) {
                 case 'EMAIL': case 'AWS_KEY': case 'DOB':
                     return true;
@@ -1754,6 +1755,9 @@
                     return has(/^(?:\+?1 ?)?\d{3}( ?)\d{3}\1\d{4}$/) ? label : null;
                 case 'SSN':
                     if (!has(/^\d{3}([-. ]?)\d{2}\1\d{4}$/)) return null;
+                    // "Lot 437-88" and "6797 units"; a page number "12" on its own line and "3-45-6789".
+                    if (gap && /\b(?:lot|case|box|file|ref|invoice|order|unit|room|form|section|im|no|number)\b[.:# ]*$/i.test(context) && !label) return false;
+                    if (/^\d{1,3}$/.test(left) && /^\d/.test(right) && /\n\s*$/.test(context) && !label) return false;
                     // "3" and "12-05-2024" are a number and a date.
                     return label || /[-.]/.test(left + right) && !/^\d\d?-\d\d?-(?:19|20)\d\d$/.test(right);
                 default: // EIN_OR_ROUTING. "10-12" and "34567" are ordinary numbers.
@@ -1795,15 +1799,19 @@
                         if (piiMatches(right).some(k => k.type === m.type)) continue;
                         raw = raw || (lineEnd ? piiMatches(first.text.slice(from, start + size)) : []);
                         if (raw.some(k => k.type === m.type && k.start < before.length && k.end > start - from)) continue;
-                        let clear = gap && atBreak || dividedValueIsClear(m.type, left, gap, right, before.slice(Math.max(0, m.start - 50), m.start));
+                        const context = before.slice(Math.max(0, m.start - 50), m.start), next = after.slice(end2, end2 + 2);
+                        let clear = gap && atBreak || dividedValueIsClear(m.type, left, gap, right, context);
                         // "45" and "11. Next item": the second number is the number of a list item.
                         if (!clear && /^\d{1,3}$/.test(right) && /^[.)]\s/.test(after.slice(end2))) continue;
                         if (piiMatches(left).some(k => k.type === m.type)) {
                             // "Acct: 123456" and "78": perhaps the value continues.
-                            const next = after.slice(end2, end2 + 2);
                             if (gap || !clear || !(m.type === 'EMAIL' ? right.includes('.') : /^\d+$/.test(right) && !/^[-/.,:]\d/.test(next))) continue;
                             clear = false;
                         }
+                        // "Benefit: 88" and "144 months" are two lines of a form. "12345" and "01/02/2024": a date follows.
+                        if (clear && !(gap && atBreak) && !['EMAIL', 'AWS_KEY', 'DOB'].includes(m.type) && (/^[-/]\d/.test(next)
+                            || ['BANK_ACCOUNT', 'PENSION_ACCOUNT', 'PLAN_ID'].includes(m.type) && /\d/.test(left)
+                                && (m.value.replace(/\D/g, '').length < 6 || /^\s*$/.test(context.slice(context.lastIndexOf('\n') + 1))))) clear = false;
                         // Columns of numbers and rows of a table are not wrapped lines.
                         if (clear === null || !clear && lineEnd && (first.columns || !/\p{L}{3}/u.test(before.slice(before.lastIndexOf('\n') + 1) + after.split('\n', 1)[0]))) continue;
                         const range1 = { start: from + m.start, end }, range2 = { start, end: start + end2 };
@@ -1811,7 +1819,7 @@
                         if (found.has(key) && (found.get(key).severity === 'high' || !clear)) continue;
                         const pages = `pages ${first.item.pageNumber} and ${second.item.pageNumber}`;
                         found.set(key, {
-                            id: 'pii_' + piiHash(JSON.stringify([key, m.value])),
+                            id: 'pii_' + piiHash(JSON.stringify([key, m.value, clear])),
                             scanId,
                             fileId: first.item.id,
                             file: lineEnd ? String(first.item.name || '') : `${first.item.name} + (p. ${second.item.pageNumber})`,

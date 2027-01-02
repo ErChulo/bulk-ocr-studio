@@ -44,6 +44,7 @@ For the release status, see `RELEASE_GATE.md`.
 - Load Saved Batch keeps items that are in memory only. Redaction works if the storage is full. A change that cannot be stored gives a warning and does not stop OCR.
 - **Redaction integrity:** `cleanedText` could show a redacted value as a part of a longer number, because it makes white space uniform (`participant : 12345678` in `participant`, line end, `: 12345678123456789`). Such a paragraph now has no `cleanedText`. New random test with a recorded seed; CI uses a new seed for each run and keeps the failing case.
 - **Divided PII values:** also find a value that is divided inside a number or a word, at a line end, or with a footer or header between the parts. A possible value with only digits has severity medium and does not block (owner decision). Redaction removes both parts and no other text. The detector patterns are unchanged.
+- OCR limits: 5 minutes for the first pass of a page, 20 seconds for each call of the second pass. An OCR worker that does not answer is replaced. A page with too many areas needs a review.
 - **Finding IDs:** full SHA-256 and 128-bit item IDs; before, 32 and about 36 bits. Two findings could get the same ID and share one decision. Saved decisions of older versions are not used, and a message tells you this. The PII reports use `finding-1`, `finding-2`: an ID made from a value could reveal it.
 - `OFFICE_TEST.md`: a procedure for the office test, with synthetic files from CI (`office-test-files`).
 

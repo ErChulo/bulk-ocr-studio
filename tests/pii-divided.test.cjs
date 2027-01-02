@@ -42,6 +42,22 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
   assert.deepEqual(severity('card 4111 1111 1111 1','112 end'),[],'the check digit is wrong');
   assert.deepEqual(severity('line 3','12-05-2024 letter'),['SSN medium'],'a date');
  });
+ t('a label with a number and a number on the next line do not block; the finding stays visible or is absent',()=>{
+  const high=(...pages)=>{c.fileQueue=pdf(pages);return divided().filter(f=>f.severity==='high').map(f=>f.type);};
+  for(const text of ['Benefit: 88\n144 months of service','Participant: 5\n2019 plan year','Claim #12\n250 Main St','Annuity: 12\n01/02/2024 received','Annuity: 12345\n01/02/2024 received','Participant: 5012\n2019 plan year','Lot 437-88\n6797 units','Case no. 437-88\n6797 pages'])assert.deepEqual(high(text),[],text);
+  for(const text of ['The letter is for acct #: 4821\n37 and others','Her number is 219-09\n9999 on file','SS# 2190\n99999 end','Soc. Sec. No. 2190\n99999 end','S.S.N. 2190\n99999 end','SSN\n2190\n99999 end'])assert.equal(high(text).length,1,text);
+  assert.deepEqual(high('Some text\n12','3-45-6789 end'),[],'a page number before a number');
+  assert.deepEqual(high('Some text 219','-09-9999 end'),['SSN']);
+ });
+ t('a date or five lines that each page repeats can be the footer',()=>{
+  const page=(text,footer)=>[text,...footer].join('\n');
+  for(const footer of [['12/31/2024'],['Plan records','Synthetic department','Room of records','Third floor']])for(const [a,b] of [['219-09-','9999'],['219-09-99','99']]){
+   c.fileQueue=pdf([page('Some text '+a,footer),page(b+' and text',footer)]);assert.deepEqual(divided().filter(f=>f.severity==='high').map(f=>f.parts.map(p=>p.match)),[[a,b]],footer+a);}
+ });
+ t('a decision on a possible value is not used when the value becomes clear',()=>{
+  const id=text=>{c.fileQueue=pdf([text]);const [f]=divided();return [f.severity,f.id];};const [s1,a]=id('call xyz 2190\n99999 now'),[s2,b]=id('call SSN 2190\n99999 now');
+  assert.deepEqual([s1,s2],['medium','high']);assert.notEqual(a,b);
+ });
  t('the layout gives the line ends of searchable PDF pages; rows of tables and sheets are not wrapped lines',()=>{
   const text='Some text 219-09-99 99 and more';const line=(start,end,extra)=>({start,end,confidence:null,bbox:null,block:0,paragraph:0,edited:false,...extra});
   c.fileQueue=pdf([text]);assert.deepEqual(divided(),[]);
