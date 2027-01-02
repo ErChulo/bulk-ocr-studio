@@ -959,6 +959,28 @@ previewUrl
             return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
         }
 
+// @@include:edition/tesseract-paths.js
+        async function createOcrWorker() {
+            const lang = document.getElementById('ocrLang').value;
+            const statusTextEl = document.getElementById('engineStatusText');
+            const paths = await tesseractPaths(lang);
+            try {
+                return await Tesseract.createWorker(lang, 1, {
+                    ...paths,
+                    // Versioned key: an older build cached a different model under the default key.
+                    cachePath: 'tessdata-4.0.0',
+                    gzip: true,
+                    logger: m => {
+                        if (m && m.status) {
+                            statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
+                        }
+                    }
+                });
+            } finally {
+                if (paths.workerPath.startsWith('blob:')) URL.revokeObjectURL(paths.workerPath);
+            }
+        }
+
         // Robust Batch OCR & Parser Engine with Confidence Extraction
         async function startBatchOCR() {
             if (isProcessing) return;
@@ -998,7 +1020,6 @@ previewUrl
                 }
             }, 1000);
 
-            const lang = document.getElementById('ocrLang').value;
             const statusTextEl = document.getElementById('engineStatusText');
             statusTextEl.textContent = 'Processing Queue...';
             
@@ -1007,19 +1028,7 @@ previewUrl
             try {
                 if (needsOcr) {
                     showLoadingSpinner('Initializing Tesseract OCR', 'Loading language model data...');
-// @@include:edition/tesseract-paths.js
-                    const tesseractOpts = {
-                        ...tesseractPaths,
-                        // Versioned key: an older build cached a different model under the default key.
-                        cachePath: 'tessdata-4.0.0',
-                        gzip: true,
-                        logger: m => {
-                            if (m && m.status) {
-                                statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
-                            }
-                        }
-                    };
-                    currentWorker = await Tesseract.createWorker(lang, 1, tesseractOpts);
+                    currentWorker = await createOcrWorker();
                     hideLoadingSpinner();
                 }
 
