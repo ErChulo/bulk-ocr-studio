@@ -11,71 +11,63 @@
         let piiConfirmTimer = null;
         let piiApplyingRedactions = false;
 
-        function piiHash(input) {
-            let h = 5381;
-            for (let i = 0; i < input.length; i++) {
-                h = ((h << 5) + h) ^ input.charCodeAt(i);
+        // SHA-256 of the UTF-16LE bytes, 64 hexadecimal digits. crypto.subtle is asynchronous and can be absent for file://.
+        function piiHash(text) {
+            const K = [
+                0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+                0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+                0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+                0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+                0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+                0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+                0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+                0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+            ];
+            const h = [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+            ];
+            const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+            const units = text.length;                       // UTF-16LE bytes, two per unit
+            const blocks = Math.ceil((units * 2 + 9) / 64);
+            const w = new Int32Array(64);
+            for (let block = 0; block < blocks; block++) {
+                w.fill(0);
+                for (let i = 0; i < 32; i++) {
+                    const at = block * 32 + i;
+                    if (at > units) break;
+                    const code = at < units ? text.charCodeAt(at) : 0x80;
+                    w[i >> 1] |= (((code & 0xff) << 8) | (code >>> 8)) << (i % 2 ? 0 : 16);
+                }
+                if (block === blocks - 1) {
+                    w[14] = Math.floor(units / 0x10000000);
+                    w[15] = units << 4;
+                }
+                for (let i = 16; i < 64; i++) {
+                    const a = w[i - 15], b = w[i - 2];
+                    w[i] = w[i - 16] + (rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)) + w[i - 7] + (rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10));
+                }
+                let [a, b, c, d, e, f, g, last] = h;
+                for (let i = 0; i < 64; i++) {
+                    const t1 = (last + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+                    const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+                    last = g; g = f; f = e; e = (d + t1) | 0;
+                    d = c; c = b; b = a; a = (t1 + t2) | 0;
+                }
+                [a, b, c, d, e, f, g, last].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
             }
-            return (h >>> 0).toString(36);
+            return h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
         }
 
         // SHA-256 of the scanned corpus. One hash per document is cached with the field values it covers.
         // The values are compared on each call, so no code path can change a document and keep the gate open.
-        // Helpers are nested: the gate tests load this function alone.
         function currentPiiFingerprint() {
-            function sha256(text) {
-                const K = [
-                    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-                    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-                    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-                    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-                    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-                    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-                    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-                    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-                ];
-                const h = [
-                    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-                ];
-                const rotr = (x, n) => (x >>> n) | (x << (32 - n));
-                const units = text.length;                       // UTF-16LE bytes, two per unit
-                const blocks = Math.ceil((units * 2 + 9) / 64);
-                const w = new Int32Array(64);
-                for (let block = 0; block < blocks; block++) {
-                    w.fill(0);
-                    for (let i = 0; i < 32; i++) {
-                        const at = block * 32 + i;
-                        if (at > units) break;
-                        const code = at < units ? text.charCodeAt(at) : 0x80;
-                        w[i >> 1] |= (((code & 0xff) << 8) | (code >>> 8)) << (i % 2 ? 0 : 16);
-                    }
-                    if (block === blocks - 1) {
-                        w[14] = Math.floor(units / 0x10000000);
-                        w[15] = units << 4;
-                    }
-                    for (let i = 16; i < 64; i++) {
-                        const a = w[i - 15], b = w[i - 2];
-                        w[i] = w[i - 16] + (rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)) + w[i - 7] + (rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10));
-                    }
-                    let [a, b, c, d, e, f, g, last] = h;
-                    for (let i = 0; i < 64; i++) {
-                        const t1 = (last + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
-                        const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
-                        last = g; g = f; f = e; e = (d + t1) | 0;
-                        d = c; c = b; b = a; a = (t1 + t2) | 0;
-                    }
-                    [a, b, c, d, e, f, g, last].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
-                }
-                return h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
-            }
-
             const text = v => String(v == null ? '' : v);
             const cache = currentPiiFingerprint.cache || (currentPiiFingerprint.cache = { documents: new WeakMap(), hashed: 0, key: null, value: null });
             const hashes = (fileQueue || []).map(d => {
                 const values = [d.id, d.name, d.path, d.sourceFilename, d.relativePath, d.type, d.error, d.text].map(text);
                 let entry = cache.documents.get(d);
                 if (!entry || values.some((v, i) => v !== entry.values[i])) {
-                    entry = { values, hash: sha256(JSON.stringify(values)) };
+                    entry = { values, hash: piiHash(JSON.stringify(values)) };
                     cache.documents.set(d, entry);
                     cache.hashed++;
                 }
@@ -83,7 +75,7 @@
             });
             const key = ['pbgc-pii-detectors-v3', ...hashes].join('\n');
             if (key !== cache.key) {
-                cache.value = sha256(key);
+                cache.value = piiHash(key);
                 cache.key = key;
             }
             return cache.value;
@@ -115,12 +107,17 @@
             return map;
         }
 
+        // Saved decisions { [finding ID]: record }, and the count of records that are not used: an ID from before v1.11.0 has
+        // 32 bits and can belong to another finding, and a damaged record has no clear decision. The user reviews them again.
         async function loadPersistedPiiReviewMap() {
+            let saved = null;
             try {
-                return (await db.meta.get('piiReviewMap')) || {};
-            } catch (e) {
-                return {};
-            }
+                saved = await db.meta.get('piiReviewMap');
+            } catch (e) { /* No storage: no saved decisions. */ }
+            const all = Object.entries(saved && typeof saved === 'object' ? saved : {});
+            const valid = all.filter(([id, r]) => /^pii_[0-9a-f]{64}$/.test(id) && r && r.status === 'resolved' && Number(r.resolvedAt) > 0 &&
+                ['redact', 'erase', 'retain', 'false_positive'].includes(r.action));
+            return { decisions: Object.fromEntries(valid), notUsed: all.length - valid.length };
         }
 
         async function persistPiiReviewMap() {
@@ -234,57 +231,158 @@
 
         // PII matches in a text: [{ type, policy, confidence, value, start, end }]
         function piiMatches(text) {
-            return pbgcPatterns.flatMap(det => [...text.matchAll(new RegExp(det.pattern, det.flags))]
+            return pbgcPatterns.flatMap(det => [...text.matchAll(det.rx || (det.rx = new RegExp(det.pattern, det.flags)))]
                 .map(m => ({ type: det.type, policy: det.policy, confidence: det.confidence, value: m[0], start: m.index, end: m.index + m[0].length })));
         }
 
-        // PII values that a page break of a PDF divides. The detectors read each page separately and do not see them.
-        // Each value is one finding with two parts, and each part is a range in the text of its page. The severity is
-        // always high, thus the export gate blocks until the user redacts or reviews the value.
+        // Lines of an item as offsets, without outer white space. Rows of a sheet or a CSV file are records, not wrapped lines.
+        function itemLines(item) {
+            const text = item.text || '';
+            const { source, blocks } = layoutBlocks(text, item.layout);
+            if (source === 'spreadsheet' || source === 'csv') return [];
+            return blocks.flatMap(b => b.paragraphs.flat().map(l => {
+                const raw = text.slice(l.start, l.end);
+                const start = l.start + raw.length - raw.trimStart().length;
+                return { start, end: start + raw.trim().length, text: raw.trim(), row: b.type === 'table' };
+            })).filter(l => l.text);
+        }
+
+        // Places where the text of a page can end (last) or start. A page number, or a line that the other pages also have
+        // at this edge, can be a footer or a header: the place before or after it is also possible.
+        function pageEdges(lines, others, last) {
+            const edge = all => last ? all.slice(-3).reverse() : all.slice(0, 3);
+            const form = line => line.text.replace(/\d+/g, '#').toLowerCase();
+            const repeated = new Set(others.flatMap(all => edge(all).map(form)).filter(f => /\p{L}{3}/u.test(f)));
+            const places = [];
+            for (const line of edge(lines)) {
+                // "Page 3 of 9" is never a part of a value. "12" can be one.
+                if (/^(?:(?:page|p\.?|p\u00e1gina)\s*\d{1,4}|\d{1,4}\s*(?:of|de)\s*\d{1,4})(?:\s*(?:of|de|\/)\s*\d{1,4})?$/i.test(line.text)) continue;
+                places.push(last ? line.end : line.start);
+                if (!/^[-\u2013\s]*(?:(?:page|p\.?|p\u00e1gina)\s*)?\d{1,4}(?:\s*(?:of|de|\/)\s*\d{1,4})?[-\u2013\s]*$/i.test(line.text) && !repeated.has(form(line))) break;
+            }
+            return places;
+        }
+
+        // Is a divided value clear (true), only possible (false), or no value (null)? left and right: its two parts.
+        // context: the text before it. Two numbers that are next to each other by chance must not block an export.
+        function dividedValueIsClear(type, left, gap, right, context) {
+            // The break can replace a separator.
+            const has = form => (gap ? ['-', '.', ' '] : ['']).some(g => form.test(left + g + right));
+            const label = (type === 'PHONE' ? /(?:phone|\btel|\bfax|\bcell|mobile)[^\d\n]{0,20}$/i : /(?:\bssn|social security|\bein|\btin|\btax(?:payer)? id|routing|\baba)[^\d\n]{0,20}$/i).test(context);
+            switch (type) {
+                case 'EMAIL': case 'AWS_KEY': case 'DOB':
+                    return true;
+                case 'CREDIT_CARD': { // Luhn check digit
+                    const digits = [...(left + right).replace(/\D/g, '')].reverse();
+                    const sum = digits.reduce((n, d, i) => n + (i % 2 ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : Number(d)), 0);
+                    return has(/^(?:\d{13,16}|\d{4}([- ])\d{4}\1\d{4}\1\d{4})$/) && sum % 10 === 0 ? true : null;
+                }
+                case 'BANK_ACCOUNT': case 'PENSION_ACCOUNT': case 'PLAN_ID':
+                    // "benefit" and "250 dollars" are ordinary words. "Participant #1" or "Acct 1" is a label.
+                    return !gap && /\p{L}$/u.test(left) && /^\p{L}/u.test(right) || /[:#]|acct|\bno\b|number|\d-/i.test(left + gap + right);
+                case 'PHONE':
+                    if (has(/^(?:\+?1[-. ]?)?(?:\(\d{3}\) ?\d{3}[-. ]\d{4}|\d{3}([-.])\d{3}\1\d{4}|\d{3} \d{3}-\d{4})$/)) return true;
+                    return has(/^(?:\+?1 ?)?\d{3}( ?)\d{3}\1\d{4}$/) ? label : null;
+                case 'SSN':
+                    if (!has(/^\d{3}([-. ]?)\d{2}\1\d{4}$/)) return null;
+                    // "3" and "12-05-2024" are a number and a date.
+                    return label || /[-.]/.test(left + right) && !/^\d\d?-\d\d?-(?:19|20)\d\d$/.test(right);
+                default: // EIN_OR_ROUTING. "10-12" and "34567" are ordinary numbers.
+                    return label || /^\d\d-$/.test(left);
+            }
+        }
+
+        // Fast check before the detectors: almost all line ends are in ordinary text.
+        function canBeDivided(before, after, lineEnd) {
+            if (/@|AKIA/.test(before.slice(-60) + after.slice(0, 60))) return true;
+            if (!/\d/.test(before.slice(-25) + after.slice(0, 25))) return false;
+            const wordBefore = /\p{L}$/u.test(before);
+            if (/^\p{L}/u.test(after)) return wordBefore && /^\p{L}+(?: \p{L}+){0,2}[\s:#-]*\d/u.test(after); // "Ac" and "ct: 123456"
+            // The detectors see a label at a line end and the number after it.
+            return wordBefore ? !lineEnd : /[\d\-.:#(+/)]$/.test(before) && /^[\d\-.:#(+/)]/.test(after);
+        }
+
+        // PII values that a page break of a PDF, or a line end in a page, divides. The detectors do not see them.
+        // Each value is one finding with two parts, and each part is a range in the text of its page. A clear value has
+        // severity high, thus the export gate blocks until the user redacts or reviews it. A possible value has medium.
         function dividedPiiFindings(scanId) {
-            const findings = new Map();
-            for (const all of documentGroups()) {
-                const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim());
-                for (let i = 1; i < pages.length; i++) {
-                    const [first, second] = [pages[i - 1], pages[i]];
-                    const end = first.text.trimEnd().length;
-                    const from = Math.max(0, end - 200);
-                    const start = second.text.length - second.text.trimStart().length;
-                    const before = first.text.slice(from, end);
-                    const after = second.text.slice(start, start + 200);
-                    for (const gap of ['\n\n', ' ']) {
-                        for (const m of piiMatches(before + gap + after)) {
-                            if (m.start >= before.length || m.end <= before.length + gap.length) continue;
-                            const range1 = { start: from + m.start, end };
-                            // The value is complete on one of the pages: the detectors report it there.
-                            const end2 = m.end - before.length - gap.length;
-                            if (piiMatches(before.slice(m.start)).concat(piiMatches(after.slice(0, end2))).some(k => k.type === m.type)) continue;
-                            const range2 = { start, end: start + end2 };
-                            const id = 'pii_' + piiHash(JSON.stringify([first.id, second.id, 'page break', m.type, m.value.replace(/\s+/g, ' '), range1.start]));
-                            findings.set(id, {
-                                id,
-                                scanId,
-                                fileId: first.id,
-                                file: `${first.name} + (p. ${second.pageNumber})`,
-                                field: 'page break',
-                                type: m.type,
-                                match: m.value,
-                                masked: m.value.length <= 4 ? '****' : '*'.repeat(m.value.length - 4) + m.value.slice(-4),
-                                severity: 'high',
-                                confidence: m.confidence,
-                                policy: `Divided between pages ${first.pageNumber} and ${second.pageNumber}. ${m.policy}`,
-                                action: 'redact',
-                                status: 'pending',
-                                resolvedAt: null,
-                                scannedAt: Date.now(),
-                                parts: [[first, range1], [second, range2]].map(([item, range]) =>
-                                    ({ fileId: item.id, field: 'text', type: m.type, match: item.text.slice(range.start, range.end), range, action: 'redact' }))
-                            });
+            const found = new Map();
+            // atBreak: no footer or header is between the parts. All matches with white space block then (owner decision,
+            // see RELEASE_GATE.md).
+            const find = (first, end, second, start, gaps, atBreak) => {
+                const lineEnd = first === second;
+                const size = lineEnd ? 100 : 200;
+                const from = Math.max(0, end - size);
+                const before = first.text.slice(from, end);
+                const after = second.text.slice(start, start + size);
+                if (!canBeDivided(before, after, lineEnd)) return;
+                let raw = null;
+                for (const gap of gaps) {
+                    for (const m of piiMatches(before + gap + after)) {
+                        const end2 = m.end - before.length - gap.length;
+                        if (m.start >= before.length || end2 <= 0) continue;
+                        const left = before.slice(m.start), right = after.slice(0, end2);
+                        // The detectors report a value that is complete on one side, or that they see across the line end.
+                        if (piiMatches(right).some(k => k.type === m.type)) continue;
+                        raw = raw || (lineEnd ? piiMatches(first.text.slice(from, start + size)) : []);
+                        if (raw.some(k => k.type === m.type && k.start < before.length && k.end > start - from)) continue;
+                        let clear = gap && atBreak || dividedValueIsClear(m.type, left, gap, right, before.slice(Math.max(0, m.start - 50), m.start));
+                        // "45" and "11. Next item": the second number is the number of a list item.
+                        if (!clear && /^\d{1,3}$/.test(right) && /^[.)]\s/.test(after.slice(end2))) continue;
+                        if (piiMatches(left).some(k => k.type === m.type)) {
+                            // "Acct: 123456" and "78": perhaps the value continues.
+                            const next = after.slice(end2, end2 + 2);
+                            if (gap || !clear || !(m.type === 'EMAIL' ? right.includes('.') : /^\d+$/.test(right) && !/^[-/.,:]\d/.test(next))) continue;
+                            clear = false;
                         }
+                        // Columns of numbers and rows of a table are not wrapped lines.
+                        if (clear === null || !clear && lineEnd && (first.columns || !/\p{L}{3}/u.test(before.slice(before.lastIndexOf('\n') + 1) + after.split('\n', 1)[0]))) continue;
+                        const range1 = { start: from + m.start, end }, range2 = { start, end: start + end2 };
+                        const key = JSON.stringify([first.item.id, second.item.id, m.type, range1, range2]);
+                        if (found.has(key) && (found.get(key).severity === 'high' || !clear)) continue;
+                        const pages = `pages ${first.item.pageNumber} and ${second.item.pageNumber}`;
+                        found.set(key, {
+                            id: 'pii_' + piiHash(JSON.stringify([key, m.value])),
+                            scanId,
+                            fileId: first.item.id,
+                            file: lineEnd ? String(first.item.name || '') : `${first.item.name} + (p. ${second.item.pageNumber})`,
+                            field: lineEnd ? 'line end' : 'page break',
+                            type: m.type,
+                            match: m.value,
+                            masked: m.value.length <= 4 ? '****' : '*'.repeat(m.value.length - 4) + m.value.slice(-4),
+                            severity: clear ? 'high' : 'medium',
+                            confidence: clear ? m.confidence : m.confidence / 2,
+                            policy: `${clear ? 'Divided' : 'Possible value, divided'} between ${lineEnd ? 'two lines' : pages}. ${m.policy}`,
+                            action: clear ? 'redact' : 'retain',
+                            status: 'pending',
+                            resolvedAt: null,
+                            scannedAt: Date.now(),
+                            parts: [[first.item, range1], [second.item, range2]].map(([item, range]) =>
+                                ({ fileId: item.id, field: 'text', type: m.type, match: item.text.slice(range.start, range.end), range, action: 'redact' }))
+                        });
                     }
                 }
+            };
+            for (const all of documentGroups()) {
+                const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim()).map(item => ({ item, text: item.text, lines: itemLines(item) }));
+                pages.forEach((page, i) => {
+                    page.lines.forEach((line, k) => {
+                        const next = page.lines[k + 1];
+                        page.columns = line.row && next && next.row;
+                        if (next) find(page, line.end, page, next.start, [' ', '']);
+                    });
+                    const second = pages[i + 1];
+                    if (!second || !page.item.pageNumber) return;
+                    const others = [pages[i - 1], pages[i + 2]].filter(Boolean);
+                    const whole = text => [{ start: text.length - text.trimStart().length, end: text.trimEnd().length, text: text.trim() }];
+                    const [a, b] = [page, second].map(p => p.lines.length ? p.lines : whole(p.text));
+                    const ends = pageEdges(a, [second, ...others].map(p => p.lines), true), starts = pageEdges(b, [page, ...others].map(p => p.lines), false);
+                    for (const end of ends) for (const start of starts) find(page, end, second, start, ['\n\n', ' ', ''], end === a[a.length - 1].end && start === b[0].start);
+                });
             }
-            return [...findings.values()];
+            // A number with 9 digits can be an SSN or an EIN. One finding is sufficient.
+            const places = new Set([...found.values()].filter(f => f.type === 'SSN').map(f => JSON.stringify(f.parts.map(p => [p.fileId, p.range]))));
+            return [...found.values()].filter(f => f.type !== 'EIN_OR_ROUTING' || !places.has(JSON.stringify(f.parts.map(p => [p.fileId, p.range]))));
         }
 
         // The pages of one PDF are one document; each other item is a document with one page.
@@ -326,12 +424,12 @@
                 if (diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
                 fresh.push(...dividedPiiFindings(scanId));
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
-                const persistedById = await loadPersistedPiiReviewMap();
+                const { decisions: persistedById, notUsed } = await loadPersistedPiiReviewMap();
 
                 // Preserve explicit review decisions across re-scans and page reloads (deterministic IDs make this safe)
                 const merged = fresh.map(f => {
                     const prior = priorById.get(f.id);
-                    const persisted = persistedById[f.id];
+                    const persisted = Object.hasOwn(persistedById, f.id) ? persistedById[f.id] : null;
                     const carry = (prior && prior.resolvedAt) ? prior : (persisted && persisted.resolvedAt ? persisted : null);
                     if (carry) {
                         return Object.assign({}, f, {
@@ -361,7 +459,8 @@
                 }
 
                 const crit = pbgcPiiFindings.filter(f => f.severity === 'critical' || f.severity === 'high').length;
-                showToast('Scan complete — ' + pbgcPiiFindings.length + ' finding(s), ' + crit + ' critical/high', 'shield-alert');
+                showToast('Scan complete — ' + pbgcPiiFindings.length + ' finding(s), ' + crit + ' critical/high' +
+                    (notUsed ? '. ' + notUsed + ' saved decision(s) from an older version are not used. Review these findings again' : ''), 'shield-alert');
             } catch (e) {
                 console.error('[PII] scan failed:', e);
                 showToast('PII scan error: ' + (e && e.message ? e.message : e), 'alert-circle');
@@ -932,8 +1031,9 @@
                 unresolvedCriticalHigh: unresolved.length,
                 overrideActive: !!piiExportOverride,
                 overrideAcknowledgedAt: piiExportOverride ? new Date(piiExportOverride.acknowledgedAt).toISOString() : null,
-                findings: pbgcPiiFindings.map(f => ({
-                    id: f.id,
+                // Not the finding ID: it is a hash of the value, and a person could calculate a short value from it.
+                findings: pbgcPiiFindings.map((f, i) => ({
+                    id: 'finding-' + (i + 1),
                     documentReference: 'document-' + (fileQueue.findIndex(d => d.id === f.fileId) + 1),
                     type: f.type,
                     severity: f.severity,

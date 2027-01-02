@@ -154,3 +154,13 @@ def codes(im,d):
     if r.random()<.5: d.rectangle((700+k*420+i*12,1350+j*12,711+k*420+i*12,1361+j*12),fill='black')
  d.rectangle((300,1500,470,1570),fill='black');d.text((325,1512),'4031',fill='white',font=sans(40))
 pdf('two-codes.pdf',letter(codes))
+# Values that a page break, a footer and a line end divide (searchable text, and the same as a scan).
+RUNNING='Synthetic plan records';
+def split_page(number,lines):
+ def page(p):
+  p.setFont('Helvetica',12)
+  for i,line in enumerate([RUNNING,*lines,RUNNING+' department',f'Page {number} of 2']): p.drawString(60,720-i*24,line)
+ return page
+SPLIT=[['This synthetic page has ordinary words and a value at its end.','Write to jane.roe@exam','ple.com for the letter.','The number is 219-09-99'],['99 and the text continues on this page with ordinary words.','The phone is 212-555-0187 for questions about the plan.']]
+pdf('divided.pdf',*[split_page(i+1,lines) for i,lines in enumerate(SPLIT)])
+pdf('divided-scan.pdf',*[lambda p,lines=lines:p.drawImage(scan(lines,(1300,600),34,60,100),40,400,width=530,height=245) for lines in SPLIT])

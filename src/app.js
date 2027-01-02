@@ -442,6 +442,10 @@
             return fileQueue.filter(f => f.path === sourcePath(file) && (f.sourceFilename || f.name) === file.name &&
                 f.size === file.size && f.lastModified === file.lastModified);
         }
+        // 128 random bits. Two items with the same ID would share stored text and PII decisions.
+        function randomId(prefix) {
+            return prefix + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+        }
 
         async function processIncomingFiles(files) {
             let addedCount = 0;
@@ -469,7 +473,7 @@
                         continue;
                     }
                     // A random ID, not a hash: a hash of a file name could reveal redacted PII.
-                    const sourceId = known[0]?.sourceId || 'source_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('');
+                    const sourceId = known[0]?.sourceId || randomId('source_');
                     const source = { sourceId, path: sourcePath(file), lastModified: file.lastModified };
 
                     if (isPdf) {
@@ -516,7 +520,7 @@
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
 
-                                const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                                const id = randomId('file_');
                                 const previewUrl = URL.createObjectURL(pageFile);
                                 const itemData = {
                                     id,
@@ -595,7 +599,7 @@
                             const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                             const thumbFile = new File([blob], `${file.name}_thumb.png`, { type: 'image/png' });
 
-                            const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                            const id = randomId('file_');
                             const previewUrl = URL.createObjectURL(thumbFile);
 
                             const itemData = {
@@ -656,7 +660,7 @@
                             const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                             const thumbFile = new File([blob], `${file.name}_thumb.png`, { type: 'image/png' });
 
-                            const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                            const id = randomId('file_');
                             const previewUrl = URL.createObjectURL(thumbFile);
 
                             const itemData = {
@@ -710,7 +714,7 @@
                             const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                             const thumbFile = new File([blob], `${file.name}_thumb.png`, { type: 'image/png' });
 
-                            const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                            const id = randomId('file_');
                             const previewUrl = URL.createObjectURL(thumbFile);
 
                             const itemData = {
@@ -752,7 +756,7 @@
                         }
                     }
                     else {
-                        const id = 'file_' + Math.random().toString(36).substring(2, 9);
+                        const id = randomId('file_');
                         const previewUrl = URL.createObjectURL(file);
                         const itemData = {
                             id,
