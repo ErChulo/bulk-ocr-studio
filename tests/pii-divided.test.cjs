@@ -56,6 +56,11 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
   for(const footer of [['12/31/2024'],['Plan records','Synthetic department','Room of records','Third floor']])for(const [a,b] of [['219-09-','9999'],['219-09-99','99']]){
    c.fileQueue=pdf([page('Some text '+a,footer),page(b+' and text',footer)]);assert.deepEqual(divided().filter(f=>f.severity==='high').map(f=>f.parts.map(p=>p.match)),[[a,b]],footer+a);}
  });
+ t('an e-mail address around a footer: redaction does not change the footer and the header',()=>{
+  for(const value of ['jane.roe@example.com','a.b@mail-host.example.org'])for(let i=1;i<value.length;i++){const a=value.slice(0,i),b=value.slice(i);const make=(x,y)=>[`Head line\nText ${x}\nPlan records`,`Head line\n${y} and text\nPlan records`];
+   c.fileQueue=pdf(make(a,b));const found=divided();if(!found.some(f=>f.parts[0].match===a&&f.parts[1].match===b))continue;
+   redact(found);assert.deepEqual(c.fileQueue.map(f=>f.text),make('[REDACTED_EMAIL]','[REDACTED_EMAIL]'),a+'|'+b);}
+ });
  t('a decision on a possible value is not used when the value becomes clear',()=>{
   const id=text=>{c.fileQueue=pdf([text]);const [f]=divided();return [f.severity,f.id];};const [s1,a]=id('call xyz 2190\n99999 now'),[s2,b]=id('call SSN 2190\n99999 now');
   assert.deepEqual([s1,s2],['medium','high']);assert.notEqual(a,b);

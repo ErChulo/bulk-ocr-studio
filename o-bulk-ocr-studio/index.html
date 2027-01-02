@@ -1718,7 +1718,7 @@
 
         // Places where the text of a page can end (last) or start. A page number, or a line that the other pages also have
         // at this edge, can be a footer or a header: the place before or after it is also possible.
-        function pageEdges(lines, others, last) {
+        function pageEdges(lines, others, last, running) {
             const edge = all => last ? all.slice(-5).reverse() : all.slice(0, 5);
             const date = /^\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}$/;
             const form = line => date.test(line.text) ? line.text : line.text.replace(/\d+/g, '#').toLowerCase();
@@ -1728,6 +1728,7 @@
                 // "Page 3 of 9" is never a part of a value. "12" can be one.
                 if (/^(?:(?:page|p\.?|p\u00e1gina)\s*\d{1,4}|\d{1,4}\s*(?:of|de)\s*\d{1,4})(?:\s*(?:of|de|\/)\s*\d{1,4})?$/i.test(line.text)) continue;
                 places.push(last ? line.end : line.start);
+                if (repeated.has(form(line))) running.push(line);
                 if (!/^[-\u2013\s]*(?:(?:page|p\.?|p\u00e1gina)\s*)?\d{1,4}(?:\s*(?:of|de|\/)\s*\d{1,4})?[-\u2013\s]*$/i.test(line.text) && !repeated.has(form(line))) break;
             }
             return places;
@@ -1779,7 +1780,7 @@
         // Each value is one finding with two parts, and each part is a range in the text of its page. A clear value has
         // severity high, thus the export gate blocks until the user redacts or reviews it. A possible value has medium.
         function dividedPiiFindings(scanId) {
-            const found = new Map();
+            const found = new Map(), running = new Map(); // running: footer and header lines of each page
             // atBreak: no footer or header is between the parts. All matches with white space block then (owner decision,
             // see RELEASE_GATE.md).
             const find = (first, end, second, start, gaps, atBreak) => {
@@ -1846,6 +1847,7 @@
                     }
                 }
             };
+            const linesOf = page => running.get(page.item.id) || running.set(page.item.id, []).get(page.item.id);
             for (const all of documentGroups()) {
                 const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim()).map(item => ({ item, text: item.text, lines: itemLines(item) }));
                 pages.forEach((page, i) => {
@@ -1859,10 +1861,17 @@
                     const others = [pages[i - 1], pages[i + 2]].filter(Boolean);
                     const whole = text => [{ start: text.length - text.trimStart().length, end: text.trimEnd().length, text: text.trim() }];
                     const [a, b] = [page, second].map(p => p.lines.length ? p.lines : whole(p.text));
-                    const ends = pageEdges(a, [second, ...others].map(p => p.lines), true), starts = pageEdges(b, [page, ...others].map(p => p.lines), false);
+                    const ends = pageEdges(a, [second, ...others].map(p => p.lines), true, linesOf(page)), starts = pageEdges(b, [page, ...others].map(p => p.lines), false, linesOf(second));
                     for (const end of ends) for (const start of starts) find(page, end, second, start, ['\n\n', ' ', ''], end === a[a.length - 1].end && start === b[0].start);
                 });
             }
+            // "jane.roe", footer "Plan records", "@example.com": "records@example.com" is not a value. If two findings use the
+            // same part, and only one of them uses a footer or a header, keep the other one.
+            const part = (f, p) => JSON.stringify([f.type, p.fileId, p.range]);
+            const inRunning = f => f.parts.some(p => (running.get(p.fileId) || []).some(l => l.start <= p.range.start && p.range.end <= l.end));
+            const all = [...found].map(([key, f]) => ({ key, f, bad: inRunning(f) }));
+            const good = new Set(all.filter(x => !x.bad).flatMap(x => x.f.parts.map(p => part(x.f, p))));
+            for (const { key, f, bad } of all) if (bad && f.parts.some(p => good.has(part(f, p)))) found.delete(key);
             // A number with 9 digits can be an SSN or an EIN. One finding is sufficient.
             const places = new Set([...found.values()].filter(f => f.type === 'SSN').map(f => JSON.stringify(f.parts.map(p => [p.fileId, p.range]))));
             return [...found.values()].filter(f => f.type !== 'EIN_OR_ROUTING' || !places.has(JSON.stringify(f.parts.map(p => [p.fileId, p.range]))));
