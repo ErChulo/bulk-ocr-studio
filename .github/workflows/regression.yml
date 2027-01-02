@@ -105,6 +105,11 @@ jobs:
         env:
           BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
         run: npx playwright test tests/e2e/editions.spec.cjs tests/e2e/intake.spec.cjs tests/e2e/structure.spec.cjs
+      - name: Test the completeness of PDF pages on both editions
+        if: success() || failure()
+        env:
+          BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
+        run: npx playwright test tests/e2e/completeness.spec.cjs
       - name: Run the existing regression on the CDN edition
         if: success() || failure()
         env:
@@ -123,6 +128,27 @@ jobs:
             test-results/
             playwright-install.log
           if-no-files-found: ignore
+  standard-browsers:
+    needs: distribution
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: {name: offline-distribution, path: artifacts}
+      - name: Extract the ZIP with Windows
+        shell: pwsh
+        run: Expand-Archive artifacts/Bulk-OCR-Studio-Offline.zip distribution
+      - name: Open index.html in the installed Edge, without security flags
+        shell: pwsh
+        run: node tests/launch/launch.cjs "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" distribution\o-bulk-ocr-studio\index.html
+      - name: Open index.html in the installed Chrome, without security flags
+        if: success() || failure()
+        shell: pwsh
+        run: node tests/launch/launch.cjs "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" distribution\o-bulk-ocr-studio\index.html
   ocr-benchmark:
     needs: distribution
     runs-on: ubuntu-latest

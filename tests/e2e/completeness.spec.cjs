@@ -69,6 +69,10 @@ for(const edition of editions){
   page.on('dialog',d=>d.accept());await add(page,'scanned.pdf','hybrid.pdf');await start(page);await scan(page);await decide(page,'redact');await page.evaluate(async()=>{await applyRedactionsToQueue();await applyRedactionsToQueue();});await scan(page);await decide(page,'retain');valid(await exportAll(page));
   await page.evaluate(()=>forceOcr([fileQueue[1].id]));expect((await queue(page))[1].text).toContain('219-09-9999');expect(await exportAll(page)).toBe(null);await scan(page);expect(await exportAll(page)).toBe(null);
  });
+ t('the inspector shows the page image, and it can be enlarged for the review',async page=>{
+  await add(page,'searchable.pdf');await page.evaluate(()=>inspectFile(fileQueue[0].id));const image=page.locator('#inspectorImage');await expect(image).toBeVisible();await expect(page.locator('#inspectorDocBadge')).toBeHidden();
+  await page.locator('#enlargePageBtn').click();await expect.poll(async()=>(await image.boundingBox()).width).toBeGreaterThan(900);await image.click({position:{x:50,y:50}});await expect.poll(async()=>(await image.boundingBox()).width).toBeLessThan(500);
+ });
  t('a dismissed Force OCR changes nothing; a page from an older version needs a review',async page=>{
   page.on('dialog',d=>d.dismiss());await add(page,'searchable.pdf');const before=await queue(page);await page.evaluate(()=>forceOcr([fileQueue[0].id]));expect(await queue(page)).toEqual(before);
   await page.evaluate(async()=>{const [r]=await db.pages.toArray();delete r.pageChecked;delete r.review;await db.pages.put(r);});await page.reload({waitUntil:'load'});await expect.poll(async()=>(await queue(page))[0]?.review).toEqual(['older_version']);

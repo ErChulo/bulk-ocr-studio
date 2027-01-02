@@ -305,6 +305,10 @@
             document.getElementById('forceOcrPdfBtn').classList.toggle('hidden', !item.pageNumber);
         }
 
+        function togglePageImage() {
+            document.getElementById('inspectorPreviewContainer').classList.toggle('page-image-large');
+        }
+
         function isImageItem(item) {
             return /^image\//.test(item.type || '');
         }

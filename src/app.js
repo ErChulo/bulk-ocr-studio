@@ -1377,7 +1377,7 @@
             
             typeLabel.textContent = `${ext.toUpperCase()} Document`;
 
-            if (['xlsx', 'xls', 'csv', 'txt', 'md'].includes(ext) || (item.type && !item.type.startsWith('image/'))) {
+            if (['xlsx', 'xls', 'csv', 'txt', 'md'].includes(ext) || (!item.pageNumber && item.type && !item.type.startsWith('image/'))) {
                 docBadge.classList.remove('hidden');
                 imgEl.classList.add('hidden');
             } else {
