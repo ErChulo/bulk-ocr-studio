@@ -132,3 +132,15 @@ def side(text):
 pdf('tilted-stamps.pdf',stamp(15),stamp(30));pdf('short-isolated.pdf',dark('4031'),dark('$812'),side('9999'),side('FORM A'))
 tiny=b'BT /F1 14 Tf 60 700 Td (Claim record) Tj 0 -40 Td (SSN: '+SSN.encode()+b') Tj ET'
 (out/'wrong-map-tiny.pdf').write_bytes(objects(b'<</Type/Catalog/Pages 2 0 R>>',b'<</Type/Pages/Count 1/Kids[3 0 R]>>',page+b'>>',font+b'/ToUnicode 6 0 R>>',stream(tiny),stream(cmap)))
+# Framed tilted stamps, one tilted line, mid-tone labels and upside-down labels.
+def mark(text,angle,size=56,frame=True):
+ def paint(im,d):
+  f=sans(size);w=int(f.getlength(text))+50;h=size+44;s=Image.new('L',(w,h),0);t=ImageDraw.Draw(s);t.text((25,16),text,fill=255,font=f)
+  if frame: t.rectangle((3,3,w-4,h-4),outline=255,width=6)
+  s=s.rotate(angle,expand=True);im.paste((0,0,0),(850,1400),s)
+ return letter(paint)
+def label_box(text,back,fore,turn=0):
+ def paint(im,d): b=Image.new('RGB',(190,70),back);ImageDraw.Draw(b).text((28,12),text,fill=fore,font=sans(40));im.paste(b.rotate(turn,expand=True),(300,1500))
+ return letter(paint)
+pdf('framed-stamps.pdf',mark('RECEIVED',6),mark('COPY',8),mark('SSN '+SSN,20,40,False),mark('SSN '+SSN,60,40,False))
+pdf('tone-labels.pdf',label_box('Total',(120,120,120),'white'),label_box('4031',(235,130,130),'white'),label_box('4031','white','black',180),label_box('4031','black','white',180))

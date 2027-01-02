@@ -13,7 +13,7 @@ const exportAll=async page=>page.evaluate(async()=>{const blobs=[];const real=UR
 const valid=([txt,json,jsonc,jsonl])=>{JSON.parse(json);const errors=[];const all=parse(jsonc,errors);expect(errors).toEqual([]);expect(validAll(all),JSON.stringify(validAll.errors)).toBe(true);const docs=jsonl.trim().split('\n').map(x=>JSON.parse(x));for(const d of docs)expect(validDocument(d),JSON.stringify(validDocument.errors)).toBe(true);expect(docs).toEqual(all.documents);return {txt,json:JSON.parse(json),docs};};
 const count=(s,part)=>s.split(part).length-1;
 for(const edition of editions){
- const t=(name,f)=>test(`${edition}: ${name}`,async({page})=>{const net=await openEdition(page,edition);await f(page);expect(net.unexpected).toEqual([]);if(edition==='offline')expect(net.external).toEqual([]);});
+ const t=(name,f)=>test(`${edition}: ${name}`,async({page})=>{const failed=[];page.on('console',m=>{if(/second pass failed/.test(m.text())&&!/synthetic|did not answer/.test(m.text()))failed.push(m.text());});const net=await openEdition(page,edition);await f(page);expect(failed).toEqual([]);expect(net.unexpected).toEqual([]);if(edition==='offline')expect(net.external).toEqual([]);});
  t('a searchable page uses its own text without OCR; a logo and a table do not change the text or block',async page=>{
   await add(page,'searchable.pdf','drawing.pdf');const q=await queue(page);expect(q[0]).toMatchObject({status:'completed',method:'native_pdf_text',review:null});
   expect(q[0].text).toBe([1,2,3,4,5,6].map(i=>`Ordinary searchable sentence number ${i} of this page.`).join(' '));
@@ -110,6 +110,13 @@ for(const edition of editions){
  });
  t('short isolated dark or vertical text, and a very short page with a wrong character map, need a review',async page=>{
   await add(page,'short-isolated.pdf','wrong-map-tiny.pdf');await start(page);for(const f of await queue(page))expect.soft([f.name,f.review!==null],f.text.slice(-60)).toEqual([f.name,true]);
+ });
+ t('framed tilted stamps, and labels with a mid-tone background or upside down, need a review',async page=>{
+  await add(page,'framed-stamps.pdf','tone-labels.pdf');await start(page);for(const f of await queue(page))expect.soft([f.name,f.review!==null||/RECEIVED|COPY|219-09-9999|Total|4031/.test(f.text)],f.text.slice(-60)).toEqual([f.name,true]);
+ });
+ t('if the second pass fails or does not answer, the text stays and the page needs a review',async page=>{
+  await page.evaluate(()=>{window.mode='fail';const make=createOcrWorker;createOcrWorker=async()=>{const w=await make(),read=w.recognize.bind(w);w.recognize=x=>x instanceof HTMLCanvasElement?mode==='fail'?Promise.reject(new Error('synthetic')):new Promise(()=>{}):read(x);return w;};SECOND_PASS.limit=1500;});
+  for(const mode of ['fail','hang']){await page.evaluate(m=>{mode=m;fileQueue=[];},mode);await add(page,'short-isolated.pdf');await page.evaluate(()=>{fileQueue.length=1;});await start(page);const [f]=await queue(page);expect(f).toMatchObject({status:'completed',review:['content_not_read']});expect(f.text).toContain('amount of the benefit');}
  });
  t('an empty form field on native text, and a logo, cause no review',async page=>{
   await add(page,'empty-field.pdf','drawing.pdf');await start(page);expect((await queue(page)).map(f=>[f.status,f.review])).toEqual([['completed',null],['completed',null]]);

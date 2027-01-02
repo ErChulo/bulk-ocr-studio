@@ -419,63 +419,120 @@
             return { image: { pixels, width, height, close: () => bitmap.close() }, scale };
         }
 
-        // Examine the remaining areas one by one, because OCR of the full page does not see short, dark or tilted text.
-        // True if OCR reads a word in one of them. Light text on dark becomes dark text on light first.
-        async function textInAreas(worker, item, areas, scale) {
+        // Limits of the second pass for one page: number of OCR calls, and milliseconds for each call.
+        const SECOND_PASS = { calls: 48, limit: 20000 };
+
+        // One area of the page as dark text on white: stretch the contrast, invert light text on dark, and remove a frame.
+        // read: boxes of the words that are already read. other: use the less probable background.
+        // Returns the canvas, and if the background is uncertain.
+        function areaImage(bitmap, x, y, width, height, zoom, read, other) {
+            const canvas = document.createElement('canvas');
+            const columns = canvas.width = Math.max(1, Math.round(width * zoom)), rows = canvas.height = Math.max(1, Math.round(height * zoom));
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            context.fillStyle = '#fff';
+            context.fillRect(0, 0, columns, rows);
+            context.drawImage(bitmap, x, y, width, height, 0, 0, columns, rows);
+            const image = context.getImageData(0, 0, columns, rows), data = image.data;
+            const grey = new Uint8ClampedArray(columns * rows);
+            for (let i = 0; i < grey.length; i++) grey[i] = (data[i * 4] * 3 + data[i * 4 + 1] * 6 + data[i * 4 + 2]) / 10;
+            // The levels in the centre: a label can have a lighter border. The best threshold divides them into two groups.
+            const levels = new Uint32Array(256);
+            let count = 0, sum = 0;
+            for (let cy = Math.floor(rows * 0.3); cy < rows * 0.7; cy++) for (let cx = Math.floor(columns * 0.3); cx < columns * 0.7; cx++) {
+                levels[grey[cy * columns + cx]]++;
+                sum += grey[cy * columns + cx];
+                count++;
+            }
+            let best = -1, low = 0, high = 255, share = 0, n = 0, part = 0;
+            for (let level = 0; level < 255; level++) {
+                n += levels[level];
+                part += levels[level] * level;
+                if (!n || n === count) continue;
+                const a = part / n, b = (sum - part) / (count - n), score = n * (count - n) * (a - b) ** 2;
+                if (score > best) [best, low, high, share] = [score, a, b, n / count];
+            }
+            const dark = share > 0.5 !== Boolean(other);
+            for (let i = 0; i < grey.length; i++) {
+                const value = 255 * (grey[i] - low) / Math.max(1, high - low);
+                grey[i] = dark ? 255 - value : value;
+            }
+            // Parts that touch the edge in an inverted area are the surroundings. A thin part that is almost as large as
+            // the area is a frame.
+            const seen = new Uint8Array(grey.length);
+            for (let start = 0; start < grey.length; start++) {
+                if (seen[start] || grey[start] >= 128) continue;
+                const points = [start];
+                seen[start] = 1;
+                let x0 = columns, x1 = 0, y0 = rows, y1 = 0;
+                for (let k = 0; k < points.length; k++) {
+                    const at = points[k], px = at % columns, py = (at - px) / columns;
+                    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+                    for (const next of [px ? at - 1 : -1, px < columns - 1 ? at + 1 : -1, py ? at - columns : -1, py < rows - 1 ? at + columns : -1]) {
+                        if (next >= 0 && !seen[next] && grey[next] < 128) { seen[next] = 1; points.push(next); }
+                    }
+                }
+                const w = x1 - x0 + 1, h = y1 - y0 + 1;
+                const edge = !x0 || !y0 || x1 === columns - 1 || y1 === rows - 1;
+                if (dark && edge || w > 0.5 * columns && h > 0.5 * rows && points.length < 0.35 * w * h) {
+                    // Also remove the soft border of the part.
+                    for (const at of points) for (const near of [at, at - 1, at + 1, at - columns, at + columns]) if (near >= 0 && near < grey.length) grey[near] = 255;
+                }
+            }
+            for (const [x0, y0, x1, y1] of read) {
+                const from = Math.max(0, Math.round((x0 - x) * zoom)), to = Math.min(columns, Math.round((x1 - x) * zoom));
+                for (let cy = Math.max(0, Math.round((y0 - y) * zoom)); cy < Math.min(rows, Math.round((y1 - y) * zoom)) && from < to; cy++) grey.fill(255, cy * columns + from, cy * columns + to);
+            }
+            for (let i = 0; i < grey.length; i++) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = grey[i];
+            context.putImageData(image, 0, 0);
+            return { canvas, uncertain: share > 0.25 && share < 0.75 };
+        }
+
+        // Examine the remaining areas one by one, because OCR of the full page does not see short, light or tilted text.
+        // True if OCR reads a word in one of them, also after a turn. If OCR fails here, the text of the first pass stays,
+        // and the page needs a review.
+        async function textInAreas(worker, item, areas, scale, known) {
             const bitmap = await createImageBitmap(item.file);
+            let calls = 0;
+            const read = async canvas => {
+                let timer;
+                try {
+                    const { data } = await Promise.race([worker.recognize(canvas),
+                        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The second pass did not answer')), SECOND_PASS.limit); })]);
+                    return ocrWords(data.blocks).map(w => ({ confidence: w.confidence, size: w.text.replace(/[^\p{L}\p{N}]/gu, '').length, digits: w.text.replace(/\D/g, '').length }));
+                } finally {
+                    clearTimeout(timer);
+                }
+            };
             try {
                 for (const area of [...areas].sort((a, b) => b.tiles - a.tiles).slice(0, 12)) {
                     const x = Math.max(0, area.x0 / scale - 28), y = Math.max(0, area.y0 / scale - 28);
                     const width = Math.min(bitmap.width, area.x1 / scale + 28) - x, height = Math.min(bitmap.height, area.y1 / scale + 28) - y;
                     const zoom = Math.min(3, Math.max(1, 120 / Math.min(width, height)));
-                    const w = width * zoom, h = height * zoom;
-                    const turns = height > 1.1 * width ? [0, 90, -90] : [0];
+                    const first = areaImage(bitmap, x, y, width, height, zoom, known, false);
+                    const sources = [first.canvas, ...(first.uncertain ? [areaImage(bitmap, x, y, width, height, zoom, known, true).canvas] : [])];
+                    const turns = height > 1.1 * width ? [0, 90, -90, 180] : [0, 180];
                     // A high and wide area can have tilted lines.
-                    if (area.tiles >= 16 && Math.min(width, height) >= 64) turns.push(15, -15, 30, -30, 45, -45);
-                    let inverted = false;
-                    for (const turn of turns) {
+                    if (area.tiles >= 12 && Math.min(width, height) >= 64) turns.push(7, -7, 15, -15, 22, -22, 30, -30, 45, -45, 60, -60);
+                    for (const turn of turns) for (const source of sources) {
+                        if (++calls > SECOND_PASS.calls) return false;
                         const angle = turn * Math.PI / 180, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
                         const canvas = document.createElement('canvas');
-                        canvas.width = Math.round(w * cos + h * sin) + 40;
-                        canvas.height = Math.round(w * sin + h * cos) + 40;
-                        const context = canvas.getContext('2d', { willReadFrequently: true });
+                        canvas.width = Math.round(source.width * cos + source.height * sin) + 40;
+                        canvas.height = Math.round(source.width * sin + source.height * cos) + 40;
+                        const context = canvas.getContext('2d');
                         context.fillStyle = '#fff';
                         context.fillRect(0, 0, canvas.width, canvas.height);
                         context.translate(canvas.width / 2, canvas.height / 2);
                         context.rotate(angle);
-                        context.drawImage(bitmap, x, y, width, height, -w / 2, -h / 2, w, h);
-                        if (!turn) {
-                            const data = context.getImageData(Math.round(canvas.width * 0.35), Math.round(canvas.height * 0.4), Math.ceil(canvas.width * 0.3), Math.ceil(canvas.height * 0.2)).data;
-                            const levels = data.filter((v, i) => i % 4 === 1).sort();
-                            inverted = levels[levels.length >> 1] < 128;
-                        }
-                        if (inverted) {
-                            // White minus the image inverts it. Keep only the dark part: a light border becomes a dark frame.
-                            context.globalCompositeOperation = 'difference';
-                            context.setTransform(1, 0, 0, 1, 0, 0);
-                            context.fillRect(0, 0, canvas.width, canvas.height);
-                            const image = context.getImageData(0, 0, canvas.width, canvas.height), pixels = image.data;
-                            const columns = canvas.width, rows = canvas.height;
-                            // Remove the dark frame: start at the edges and continue through dark pixels.
-                            const open = [];
-                            for (let cx = 0; cx < columns; cx++) open.push(cx, (rows - 1) * columns + cx);
-                            for (let cy = 0; cy < rows; cy++) open.push(cy * columns, cy * columns + columns - 1);
-                            while (open.length) {
-                                const at = open.pop();
-                                if (pixels[at * 4 + 1] >= 128) continue;
-                                pixels.fill(255, at * 4, at * 4 + 4);
-                                if (at % columns) open.push(at - 1);
-                                if (at % columns < columns - 1) open.push(at + 1);
-                                if (at >= columns) open.push(at - columns);
-                                if (at < (rows - 1) * columns) open.push(at + columns);
-                            }
-                            context.putImageData(image, 0, 0);
-                        }
-                        const { data } = await worker.recognize(canvas);
-                        const long = turn % 90 ? 4 : 2, sure = turn % 90 ? 80 : 60;
-                        if (ocrWords(data.blocks).some(word => word.confidence >= sure && word.text.replace(/[^\p{L}\p{N}]/gu, '').length >= long)) return true;
+                        context.drawImage(source, -source.width / 2, -source.height / 2);
+                        const words = await read(canvas);
+                        const tilted = turn % 90 !== 0;
+                        if (words.some(w => w.confidence >= (tilted ? 80 : 60) && w.size >= (tilted ? 4 : 2) || w.digits >= 4 && w.confidence >= 20)) return true;
                     }
                 }
+            } catch (error) {
+                console.warn('The second pass failed:', error);
+                return true;
             } finally {
                 bitmap.close();
             }
@@ -517,7 +574,7 @@
             // mergeOcr leaves out the words below UNREADABLE. A long one can be a name or a number.
             else if (contentNotRead(areas, image) || verticalWords(words) || boxes.length && words.some(w => w.confidence < UNREADABLE && !onBox(w.bbox, boxes) && !leaderNoise(w, boxes) &&
                 w.text.replace(/[^\p{L}\p{N}]/gu, '').length >= 4)) reasons.push('content_not_read');
-            else if (await textInAreas(worker, item, areas, scale)) reasons.push('content_not_read');
+            else if (await textInAreas(worker, item, areas, scale, [...boxes.filter(b => !b.notRead), ...read])) reasons.push('content_not_read');
             const added = words.filter(w => !onBox(w.bbox, boxes));
             const length = added.reduce((n, w) => n + w.text.length, 0);
             if (!boxes.length && length && added.reduce((n, w) => n + w.confidence * w.text.length, 0) / length < 50 || uncertainGroup(added)) reasons.push('low_confidence');

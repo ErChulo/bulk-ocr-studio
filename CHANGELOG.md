@@ -35,7 +35,7 @@ For the release status, see `RELEASE_GATE.md`.
   - An invisible text layer, or the text of a page with a large image, is compared with the OCR text.
   - **Export gate (owner decision):** a page that can be incomplete shows a warning and blocks all exports until the user marks that page as reviewed. The PII acknowledgment does not replace this review. Blank pages do not block.
   - **Export gate (owner decision):** an item that is not read yet, was stopped, or failed without a review blocks all exports. Before, most exports left it out and did not tell the user.
-  - Text on a fill-in line, or below a diagonal watermark, is read. Vertical text, pale text, small text on a large sheet, a form value that the app cannot show, text with a wrong character map, a value on printed placeholder text, tilted stamps, and short light text on a dark label cause a review.
+  - Text on a fill-in line, or below a diagonal watermark, is read. Vertical text, pale text, small text on a large sheet, a form value that the app cannot show, text with a wrong character map, a value on printed placeholder text, tilted stamps, and short light text on a dark or mid-tone label cause a review.
   - **Force OCR** for one page or all pages of a PDF.
   - PDF pages that an older version read from PDF text need a review.
   - Export: `pages[].review`, and `review` in the flat JSON.
