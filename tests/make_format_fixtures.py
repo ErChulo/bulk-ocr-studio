@@ -67,7 +67,9 @@ def label(p,text,y): p.setFont('Helvetica',12);p.drawString(60,y,text)
 def value(p,x,y): p.acroForm.textfield(name=f'v{y}',value=SSN,x=x,y=y-3,width=110,height=16,borderWidth=0,fontSize=11,forceBorder=False)
 def filled(p): native(p);label(p,'SSN: ____________________  Date: ______________',500);value(p,95,500)
 def dotted(p): native(p);label(p,'Name: ..............................  SSN: ..............................',500);value(p,270,500)
-def typed(p): native(p);label(p,'SSN: ____________________  Date: ______________',500);p.drawImage(scan(['SSN '+SSN],(360,50),36,4),98,499,120,16.7)
+def typed(line):
+ def page(p): native(p);label(p,line,500);p.drawImage(scan([SSN],(360,50),36,4),98,499,120,16.7)
+ return page
 def watermark(p,word): p.saveState();p.translate(300,400);p.rotate(50);p.setFont('Helvetica',80);p.setFillGray(.85);p.drawCentredString(0,0,word);p.restoreState()
 def stamped(p): native(p);watermark(p,'CONFIDENTIAL');p.drawImage(scan(['Name Jane Roe','SSN '+SSN,'Amount 1250'],(700,220),40,10,65),150,350,280,88)
 def draft(p): p.drawImage(scan(['SSN '+SSN,'Jane Roe'],(1700,2200),44,1000,70),200,0,612,792);watermark(p,'DRAFT')
@@ -76,7 +78,7 @@ def upright(text,font=36):
 def margin(p): native(p);p.drawImage(upright(f'SSN {SSN} FORM A'),30,300,16,179)
 def pale(p):
  native(p);im=Image.new('RGB',(600,60),'white');ImageDraw.Draw(im).text((20,8),'SSN '+SSN,fill=(216,216,216),font=sans(40));data=io.BytesIO();im.save(data,format='PNG');data.seek(0);p.drawImage(ImageReader(data),60,400,200,20)
-pdf('filled-lines.pdf',filled,dotted,typed);pdf('watermark.pdf',stamped,draft);pdf('margin.pdf',margin);pdf('pale.pdf',pale)
+pdf('filled-lines.pdf',typed('SSN: ____________________  Date: ______________'),typed('SSN: ........................................  Date: ....................'),filled,dotted);pdf('watermark.pdf',stamped,draft);pdf('margin.pdf',margin);pdf('pale.pdf',pale)
 sheet=canvas.Canvas(str(out/'large-sheet.pdf'),pagesize=(2384,3370),invariant=1);sheet.setFont('Helvetica',20);sheet.drawString(100,3000,'The title of this large drawing sheet is native text');sheet.drawImage(scan(['SSN '+SSN],(600,60),40,8),300,1500,110,11);sheet.showPage();sheet.save()
 # The character map of this font moves each letter: the page shows normal text, but the PDF gives other characters.
 def objects(*parts):

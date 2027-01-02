@@ -76,7 +76,8 @@ for(const edition of editions){
  // For each page: the value is in the text, or the page needs a review. Never neither.
  const noSilentLoss=async(page,...names)=>{await add(page,...names);await start(page);const q=await queue(page);for(const f of q)expect.soft([f.name,f.status,/219-09-9999/.test(f.text)||f.review!==null],f.text).toEqual([f.name,'completed',true]);return q;};
  t('a value on a fill-in line is read, and the line does not hide it',async page=>{
-  const q=await noSilentLoss(page,'filled-lines.pdf');for(const f of q)expect(f.text).toContain('SSN');expect(q.slice(0,2).every(f=>f.text.includes('219-09-9999'))).toBe(true);
+  const q=await noSilentLoss(page,'filled-lines.pdf');for(const f of q)expect(f.text).toContain('SSN');// Pages 1 and 2 have the value as an image. The browser draws the other values with its own font, thus OCR can need a review there.
+  for(const f of q.slice(0,2)){expect(f.text).toMatch(/SSN: 219-09-9999 Date:/);expect(f.review).toBe(null);}
   for(const f of q)expect(count(f.text,'Ordinary searchable sentence number 1 of this page.')).toBe(1);expect(q.every(f=>count(f.text,'219-09')<=1)).toBe(true);
  });
  t('a diagonal watermark does not hide scanned text',async page=>{

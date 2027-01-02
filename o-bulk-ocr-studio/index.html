@@ -2606,6 +2606,13 @@
         // OCR cannot correct this reason, because the value is not in the page image.
         const formValueReason = item => item.review && item.review.reasons.includes('form_value_not_shown') ? ['form_value_not_shown'] : [];
 
+        // OCR often reads a row of dots as a very low word, or as a low word with dots in it.
+        function leaderNoise(word, boxes) {
+            const limit = /[._\u00b7\u2026]{3}/.test(word.text) ? 0.45 : 0.25;
+            return boxes.some(b => b.notRead === 'line' &&
+                word.bbox.y1 - word.bbox.y0 < limit * (b[3] - b[1]) && onBox(word.bbox, [b.slice(0, 4)]));
+        }
+
         // OCR reads vertical text as a vertical row of short, uncertain words.
         function verticalWords(words) {
             const short = words.filter(w => w.confidence < 80 && w.bbox.x1 - w.bbox.x0 >= 10 && w.text.replace(/[^\p{L}\p{N}]/gu, '').length <= 2)
@@ -2838,7 +2845,7 @@
             image.close();
             if (!fields.text.trim() && areas.length) reasons.push('no_text_found');
             // mergeOcr leaves out the words below UNREADABLE. A long one can be a name or a number.
-            else if (contentNotRead(areas, image) || verticalWords(words) || boxes.length && words.some(w => w.confidence < UNREADABLE && !onBox(w.bbox, boxes) &&
+            else if (contentNotRead(areas, image) || verticalWords(words) || boxes.length && words.some(w => w.confidence < UNREADABLE && !onBox(w.bbox, boxes) && !leaderNoise(w, boxes) &&
                 w.text.replace(/[^\p{L}\p{N}]/gu, '').length >= 4)) reasons.push('content_not_read');
             const added = words.filter(w => !onBox(w.bbox, boxes));
             const length = added.reduce((n, w) => n + w.text.length, 0);

@@ -35,6 +35,10 @@ for(const file of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
   const row=(n,step,conf,text,w=20)=>Array.from({length:n},(_,i)=>({text,confidence:conf,bbox:{x0:100,y0:100+i*step,x1:100+w,y1:118+i*step}}));
   assert.equal(c.verticalWords(row(5,20,50,'~N')),true);assert.equal(c.verticalWords(row(5,20,95,'12')),false);assert.equal(c.verticalWords(row(5,80,50,'o')),false);assert.equal(c.verticalWords(row(5,20,50,'|',4)),false);
  });
+ t('a row of dots that OCR reads as letters is not lost text; a value of normal height is',()=>{
+  const line=Object.assign([100,100,400,133,0,10],{notRead:'line'});const w=(text,h)=>({text,confidence:5,bbox:{x0:110,y0:130-h,x1:390,y1:130}});
+  assert.equal(c.leaderNoise(w('....ccevicc..',12),[line]),true);assert.equal(c.leaderNoise(w('overran',4),[line]),true);assert.equal(c.leaderNoise(w('Jane Roe....',18),[line]),false);assert.equal(c.leaderNoise(w('219099999',12),[line]),false);
+ });
  t('fill-in lines and diagonal text do not hide other text',()=>{
   const viewport={convertToViewportPoint:(x,y)=>[x,800-y]};const item=(str,x,y,width,t=[12,0,0,12])=>({str,transform:[...t,x,y],width,height:12});
   const text='SSN: ________ Date: ........ end DRAFT';const b=c.pdfTextBoxes([item('SSN: ________ Date: ........ end',50,700,320),item('DRAFT',200,200,200,[40,40,-40,40])],viewport,text);
