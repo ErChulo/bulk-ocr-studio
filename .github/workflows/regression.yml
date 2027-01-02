@@ -23,6 +23,17 @@ jobs:
           npm run test:unit
           node --check scripts/summarize_playwright_failure.cjs
           node scripts/check_inline_syntax.cjs
+      - name: Redaction fuzz test with a new seed for each run
+        run: |
+          seed=$(( (GITHUB_RUN_ID * 10 + GITHUB_RUN_ATTEMPT) % 2000000000 ))
+          echo "::notice title=Redaction fuzz seed::$seed"
+          REDACTION_SEEDS=$seed REDACTION_CASES=40000 node --test tests/redaction-integrity.test.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: redaction-failure-case
+          path: test-results/redaction-failure-*.json
+          if-no-files-found: ignore
   distribution:
     runs-on: ubuntu-latest
     steps:
@@ -42,6 +53,16 @@ jobs:
         with:
           name: offline-distribution
           path: dist/Bulk-OCR-Studio-Offline.zip
+          if-no-files-found: error
+      - name: Collect the synthetic files for the office test
+        run: |
+          mkdir office-test-files
+          cp OFFICE_TEST.md office-test-files/
+          cp tests/fixtures/searchable.pdf tests/fixtures/scanned.pdf tests/fixtures/hybrid.pdf tests/fixtures/divided.pdf office-test-files/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: office-test-files
+          path: office-test-files/
           if-no-files-found: error
   browser-regression:
     needs: distribution
@@ -110,6 +131,11 @@ jobs:
         env:
           BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
         run: npx playwright test tests/e2e/completeness.spec.cjs
+      - name: Test that redacted values are absent from all files, on both editions
+        if: success() || failure()
+        env:
+          BULK_OCR_OFFLINE_HTML: distribution/o-bulk-ocr-studio/index.html
+        run: npx playwright test tests/e2e/redaction.spec.cjs
       - name: Run the existing regression on the CDN edition
         if: success() || failure()
         env:

@@ -388,6 +388,10 @@
                 known = known || piiMatches(text).map(k => k.value);
                 return !known.some(k => k.includes(m.value));
             });
+            // Cleaned text can also show a redacted value as a part of a longer number or word, which is no value for the
+            // detectors. Thus use the patterns without their limits here: each match must be an exact part of the text.
+            const unlimited = pbgcPatterns.map(d => new RegExp(d.pattern.replace(/\(\?!\\d\)|\(\?<!\\d\)|\\b/g, ''), d.flags));
+            const restores = value => isNew(value) || unlimited.some(rx => [...value.matchAll(rx)].some(m => !text.includes(m[0])));
             const between = '\n\u0000\n';
             let { source, blocks } = layoutBlocks(text, item.layout);
             // A line can show a value that an overlapping match hid from the scan. Use the page as one line then.
@@ -431,9 +435,9 @@
                 }
             }
             const changed = cleaned.filter(p => !text.includes(p.cleanedText));
-            if (changed.length && isNew(changed.map(p => p.cleanedText).join(between))) {
+            if (changed.length && restores(changed.map(p => p.cleanedText).join(between))) {
                 for (const p of changed) {
-                    if (isNew(p.cleanedText)) {
+                    if (restores(p.cleanedText)) {
                         p.cleanedText = null;
                         p.cleanedTextOmitted = 'pii_check';
                     }
