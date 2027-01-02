@@ -56,3 +56,9 @@ test('the offline edition has no remote library URL; both titles are correct',()
  for(const n of fragments.slice(0,3))assert.doesNotMatch(read(`src/editions/offline/${n}`),/(https?:)?\/\/(?!\s)[a-z]+\./);
  for(const text of Object.values(html)){assert.doesNotMatch(text,/Offline Offline/);assert.doesNotMatch(text,/Dexie/i);}
 });
+test('no edition claims compliance with, or approval by, PBGC',()=>{
+ for(const text of Object.values(html)){
+  assert.match(text,/>Designed with reference to PBGC IM 05-09 \(Privacy Program\)/);
+  assert.doesNotMatch(text,/(compliant with|complies with|approved by|certified)[^<\n]{0,40}(PBGC|IM \d\d-\d\d)/i);
+ }
+});
