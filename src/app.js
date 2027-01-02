@@ -1079,6 +1079,11 @@
                     try {
                         if (item.isOcrNeeded) {
                             if (!worker) throw new Error('The OCR engine is not available');
+                            if (worker.stuck) {
+                                worker = await workerFor(worker);
+                                if (stopped()) break;
+                                currentWorker = worker;
+                            }
                             const result = await readPage(worker, item, false);
                             if (stopped()) break;
                             Object.assign(item, result, { pageChecked: true });

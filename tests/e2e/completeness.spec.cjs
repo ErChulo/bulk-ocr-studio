@@ -114,9 +114,20 @@ for(const edition of editions){
  t('framed tilted stamps, and labels with a mid-tone background or upside down, need a review',async page=>{
   await add(page,'framed-stamps.pdf','tone-labels.pdf');await start(page);for(const f of await queue(page))expect.soft([f.name,f.review!==null||/RECEIVED|COPY|219-09-9999|Total|4031/.test(f.text)],f.text.slice(-60)).toEqual([f.name,true]);
  });
- t('if the second pass fails or does not answer, the text stays and the page needs a review',async page=>{
-  await page.evaluate(()=>{window.mode='fail';const make=createOcrWorker;createOcrWorker=async()=>{const w=await make(),read=w.recognize.bind(w);w.recognize=x=>x instanceof HTMLCanvasElement?mode==='fail'?Promise.reject(new Error('synthetic')):new Promise(()=>{}):read(x);return w;};SECOND_PASS.limit=1500;});
-  for(const mode of ['fail','hang']){await page.evaluate(m=>{mode=m;fileQueue=[];},mode);await add(page,'short-isolated.pdf');await page.evaluate(()=>{fileQueue.length=1;});await start(page);const [f]=await queue(page);expect(f).toMatchObject({status:'completed',review:['content_not_read']});expect(f.text).toContain('amount of the benefit');}
+ t('if the second pass fails or does not answer, the text stays, the page needs a review, and the next page is read',async page=>{
+  // After a hang, this worker does not answer again. Only a new worker can read the next page.
+  await page.evaluate(()=>{const make=createOcrWorker;createOcrWorker=async()=>{const w=await make(),read=w.recognize.bind(w);let dead=false;w.recognize=x=>{if(dead)return new Promise(()=>{});if(!(x instanceof HTMLCanvasElement))return read(x);if(mode==='fail')return Promise.reject(new Error('synthetic'));dead=true;return new Promise(()=>{});};return w;};OCR_LIMITS.second=1500;});
+  for(const mode of ['fail','hang']){await page.evaluate(m=>{window.mode=m;fileQueue=[];},mode);await add(page,'short-isolated.pdf','scanned.pdf');await page.evaluate(()=>{fileQueue.splice(1,3);});await Promise.race([start(page),new Promise((_,r)=>setTimeout(()=>r(new Error('the next page waits')),25000))]);
+   const q=await queue(page);expect(q.map(f=>f.status)).toEqual(['completed','completed']);expect(q[0].review).toEqual(['content_not_read']);expect(q[0].text).toContain('amount of the benefit');expect(q[1].text).toContain('24680');}
+ });
+ t('a page where OCR does not answer fails after a limit, and the next page is read',async page=>{
+  await add(page,'hybrid.pdf','scanned.pdf');await page.evaluate(()=>{OCR_LIMITS.first=8000;let n=0;const make=createOcrWorker;createOcrWorker=async()=>{const w=await make();if(!n++)w.recognize=()=>new Promise(()=>{});return w;};});
+  await Promise.race([start(page),new Promise((_,r)=>setTimeout(()=>r(new Error('the app still waits')),30000))]);const q=await queue(page);expect(q.map(f=>[f.status,f.review])).toEqual([['error',['ocr_failed']],['completed',null]]);expect(q[1].text).toContain('24680');
+ });
+ t('a small label beside two complex graphics is not lost without a warning',async page=>{
+  await add(page,'two-codes.pdf');await page.evaluate(()=>{window.calls=0;const make=createOcrWorker;createOcrWorker=async()=>{const w=await make(),read=w.recognize.bind(w);w.recognize=x=>{calls++;return read(x);};return w;};});await start(page);const [f]=await queue(page);expect(f.review).toContain('content_not_read');
+  // If no call of the second pass is permitted, the page also needs a review.
+  await page.evaluate(()=>{OCR_LIMITS.calls=0;fileQueue=[];});await add(page,'short-isolated.pdf');await page.evaluate(()=>{fileQueue.length=1;});await start(page);expect((await queue(page))[0].review).toEqual(['content_not_read']);
  });
  t('an empty form field on native text, and a logo, cause no review',async page=>{
   await add(page,'empty-field.pdf','drawing.pdf');await start(page);expect((await queue(page)).map(f=>[f.status,f.review])).toEqual([['completed',null],['completed',null]]);

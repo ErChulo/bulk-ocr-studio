@@ -2867,8 +2867,30 @@
             return { image: { pixels, width, height, close: () => bitmap.close() }, scale };
         }
 
-        // Limits of the second pass for one page: number of OCR calls, and milliseconds for each call.
-        const SECOND_PASS = { calls: 48, limit: 20000 };
+        // Limits of OCR: milliseconds for the page, milliseconds for one call of the second pass, and its number of calls.
+        const OCR_LIMITS = { first: 300000, second: 20000, calls: 48 };
+
+        // OCR with a time limit. A worker that does not answer is not usable again: see workerFor.
+        async function recognizeInTime(worker, image, limit) {
+            let timer;
+            try {
+                return await Promise.race([worker.recognize(image), new Promise((_, reject) => {
+                    timer = setTimeout(() => {
+                        worker.stuck = true;
+                        reject(new Error(`OCR did not answer in ${Math.round(limit / 1000)} seconds`));
+                    }, limit);
+                })]);
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        // The same worker, or a new one if it does not answer.
+        async function workerFor(worker) {
+            if (!worker || !worker.stuck) return worker;
+            worker.terminate().catch(() => {});
+            return createOcrWorker();
+        }
 
         // One area of the page as dark text on white: stretch the contrast, invert light text on dark, and remove a frame.
         // read: boxes of the words that are already read. other: use the less probable background.
@@ -2936,33 +2958,29 @@
         }
 
         // Examine the remaining areas one by one, because OCR of the full page does not see short, light or tilted text.
-        // True if OCR reads a word in one of them, also after a turn. If OCR fails here, the text of the first pass stays,
+        // True if OCR reads a word in one of them, also after a turn, or if there are too many areas. If OCR fails here, the text of the first pass stays,
         // and the page needs a review.
         async function textInAreas(worker, item, areas, scale, known) {
             const bitmap = await createImageBitmap(item.file);
             let calls = 0;
             const read = async canvas => {
-                let timer;
-                try {
-                    const { data } = await Promise.race([worker.recognize(canvas),
-                        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The second pass did not answer')), SECOND_PASS.limit); })]);
-                    return ocrWords(data.blocks).map(w => ({ confidence: w.confidence, size: w.text.replace(/[^\p{L}\p{N}]/gu, '').length, digits: w.text.replace(/\D/g, '').length }));
-                } finally {
-                    clearTimeout(timer);
-                }
+                const { data } = await recognizeInTime(worker, canvas, OCR_LIMITS.second);
+                return ocrWords(data.blocks).map(w => ({ confidence: w.confidence, size: w.text.replace(/[^\p{L}\p{N}]/gu, '').length, digits: w.text.replace(/\D/g, '').length }));
             };
             try {
-                for (const area of [...areas].sort((a, b) => b.tiles - a.tiles).slice(0, 12)) {
+                // First all areas without a small turn: a large picture must not use all calls before a small label.
+                for (const tilted of [false, true]) for (const area of [...areas].sort((a, b) => b.tiles - a.tiles)) {
+                    // A high and wide area can have tilted lines.
                     const x = Math.max(0, area.x0 / scale - 28), y = Math.max(0, area.y0 / scale - 28);
                     const width = Math.min(bitmap.width, area.x1 / scale + 28) - x, height = Math.min(bitmap.height, area.y1 / scale + 28) - y;
                     const zoom = Math.min(3, Math.max(1, 120 / Math.min(width, height)));
+                    if (tilted && !(area.tiles >= 12 && Math.min(width, height) >= 64)) continue;
+                    const turns = tilted ? [7, -7, 15, -15, 22, -22, 30, -30, 45, -45, 60, -60] : height > 1.1 * width ? [0, 90, -90, 180] : [0, 180];
                     const first = areaImage(bitmap, x, y, width, height, zoom, known, false);
                     const sources = [first.canvas, ...(first.uncertain ? [areaImage(bitmap, x, y, width, height, zoom, known, true).canvas] : [])];
-                    const turns = height > 1.1 * width ? [0, 90, -90, 180] : [0, 180];
-                    // A high and wide area can have tilted lines.
-                    if (area.tiles >= 12 && Math.min(width, height) >= 64) turns.push(7, -7, 15, -15, 22, -22, 30, -30, 45, -45, 60, -60);
                     for (const turn of turns) for (const source of sources) {
-                        if (++calls > SECOND_PASS.calls) return false;
+                        // Not all areas are examined, thus the page is not certain.
+                        if (++calls > OCR_LIMITS.calls) return true;
                         const angle = turn * Math.PI / 180, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
                         const canvas = document.createElement('canvas');
                         canvas.width = Math.round(source.width * cos + source.height * sin) + 40;
@@ -2974,7 +2992,6 @@
                         context.rotate(angle);
                         context.drawImage(source, -source.width / 2, -source.height / 2);
                         const words = await read(canvas);
-                        const tilted = turn % 90 !== 0;
                         if (words.some(w => w.confidence >= (tilted ? 80 : 60) && w.size >= (tilted ? 4 : 2) || w.digits >= 4 && w.confidence >= 20)) return true;
                     }
                 }
@@ -2990,7 +3007,7 @@
         // OCR of one page. Returns the new fields of the item and does not change the item.
         // onlyOcr: ignore the text in the PDF.
         async function readPage(worker, item, onlyOcr) {
-            const { data } = await worker.recognize(item.file);
+            const { data } = await recognizeInTime(worker, item.file, OCR_LIMITS.first);
             const words = ocrWords(data.blocks);
             const boxes = !onlyOcr && item.nativeBoxes && (item.text || '').trim() ? item.nativeBoxes : [];
             const reasons = formValueReason(item);
@@ -3100,6 +3117,7 @@
                     try {
                         if (startError) throw startError;
                         if (!item.file || !item.file.size) throw new Error('The page image is not stored');
+                        worker = await workerFor(worker);
                         const result = await readPage(worker, item, true);
                         // No text: keep the old text, because OCR did not replace it with anything.
                         const empty = !result.text && result.review && (item.text || '').trim() && item.status === 'completed';
@@ -4011,6 +4029,11 @@
                     try {
                         if (item.isOcrNeeded) {
                             if (!worker) throw new Error('The OCR engine is not available');
+                            if (worker.stuck) {
+                                worker = await workerFor(worker);
+                                if (stopped()) break;
+                                currentWorker = worker;
+                            }
                             const result = await readPage(worker, item, false);
                             if (stopped()) break;
                             Object.assign(item, result, { pageChecked: true });

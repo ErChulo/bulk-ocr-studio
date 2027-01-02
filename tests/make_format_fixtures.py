@@ -144,3 +144,13 @@ def label_box(text,back,fore,turn=0):
  return letter(paint)
 pdf('framed-stamps.pdf',mark('RECEIVED',6),mark('COPY',8),mark('SSN '+SSN,20,40,False),mark('SSN '+SSN,60,40,False))
 pdf('tone-labels.pdf',label_box('Total',(120,120,120),'white'),label_box('4031',(235,130,130),'white'),label_box('4031','white','black',180),label_box('4031','black','white',180))
+# Two complex graphics use many OCR calls of the second pass. The small label must not be lost without a warning.
+import random
+def codes(im,d):
+ r=random.Random(7)
+ for k in range(2):
+  for i in range(29):
+   for j in range(29):
+    if r.random()<.5: d.rectangle((700+k*420+i*12,1350+j*12,711+k*420+i*12,1361+j*12),fill='black')
+ d.rectangle((300,1500,470,1570),fill='black');d.text((325,1512),'4031',fill='white',font=sans(40))
+pdf('two-codes.pdf',letter(codes))
