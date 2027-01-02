@@ -40,7 +40,7 @@ The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](ht
 * **Per-Page Processing & Inspection**: Inspect, review, and manually edit extracted text page-by-page side-by-side with original document previews and VS Code-style file icons.
 * **PII review and redaction controls**: Scans document text for configured PII patterns, records per-finding review decisions, applies selected text redactions, blocks applicable exports until the scan/review gates pass, and provides JSON/CSV review reports. This describes application behavior; it does not claim formal PBGC approval or complete policy compliance.
 * **AES-256 Protected ZIP Export**: Password-protected batch ZIP export using WinZip AES-256; the tested exporter can be independently extracted with the correct password.
-* **PII Compliance Report Export**: Download JSON or CSV audit logs of findings, severities, statuses, decisions, and timestamps.
+* **PII Review Report Export**: Download JSON or CSV audit logs of findings, severities, statuses, decisions, and timestamps.
 * **Structure export**: Pages, blocks, paragraphs and lines with OCR confidence, and certain tables. See [Export structure](#export-structure).
 * **Real-Time Token Estimation**: Calculates approximate token usage in real time to ensure your batches fit within LLM context limits.
 * **Acrobat-Style Low-Confidence Review Wizard**: Flags uncertain OCR words with a visual context-image crop and inline correction.
@@ -73,7 +73,7 @@ A built-in detector surfaces PII across the corpus with per-finding severity, ma
   * **AES-256 ZIP export** stays available but now **requires a password** whenever unresolved findings exist.
 * **Decisions survive reload**: review choices now persist to IndexedDB, so a page refresh no longer wipes your PII review work.
 * **Two-step redaction confirmation**: applying redactions now asks you to confirm ("Redact X / Erase Y in Z doc(s)") before permanently editing stored text — aligning with IM 15-03 disposal-friendly records management.
-* **Compliance report export**: JSON and CSV audit reports can be downloaded directly from the PII modal.
+* **Review report export**: JSON and CSV audit reports can be downloaded directly from the PII modal.
 * **Accessibility**: Esc closes modals, focus management on open, aria-live scan status, and fixed preview image handling.
 
 ---

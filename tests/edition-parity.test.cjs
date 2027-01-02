@@ -60,5 +60,6 @@ test('no edition claims compliance with, or approval by, PBGC',()=>{
  for(const text of Object.values(html)){
   assert.match(text,/>Designed with reference to PBGC IM 05-09 \(Privacy Program\)/);
   assert.doesNotMatch(text,/(compliant with|complies with|approved by|certified)[^<\n]{0,40}(PBGC|IM \d\d-\d\d)/i);
+  assert.doesNotMatch(text,/pii[- ]compliance|PBGC compliance/i);assert.equal(text.match(/`pii-review-report-/g).length,2);
  }
 });

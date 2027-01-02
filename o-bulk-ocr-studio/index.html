@@ -589,7 +589,7 @@
         </div>
     </div>
 
-    <!-- Password Protected ZIP Export Modal (PBGC Compliance) -->
+    <!-- Password Protected ZIP Export Modal -->
     <div id="zipPasswordModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center hidden">
         <div class="bg-zinc-950 border border-slate-800 rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-5 ring-1 ring-white/15 flex flex-col">
             <div class="flex items-center justify-between border-b border-slate-800 pb-4 shrink-0">
@@ -2271,8 +2271,8 @@
             if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const stamp = getFormattedTimestamp();
-            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-compliance-report-${stamp}.json`);
-            showToast('Downloaded PII compliance JSON report', 'download');
+            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-review-report-${stamp}.json`);
+            showToast('Downloaded PII review JSON report', 'download');
         }
 
         function exportPiiComplianceReportCsv() {
@@ -2286,8 +2286,8 @@
             });
             const csv = rows.map(row => row.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
             const stamp = getFormattedTimestamp();
-            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-compliance-report-${stamp}.csv`);
-            showToast('Downloaded PII compliance CSV report', 'download');
+            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-review-report-${stamp}.csv`);
+            showToast('Downloaded PII review CSV report', 'download');
         }
 
         // State management

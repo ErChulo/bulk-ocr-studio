@@ -53,6 +53,7 @@ for(const edition of editions){
   expect((await exports(page)).jsonc.documents[0]).toEqual(first);
   await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,'redact');await applyRedactionsToQueue();await applyRedactionsToQueue();});
   await scan(page);await retain(page);
+   for(const [fn,ext] of [['exportPiiComplianceReportJson','json'],['exportPiiComplianceReportCsv','csv']]){const d=page.waitForEvent('download');await page.evaluate(f=>window[f](),fn);expect((await d).suggestedFilename()).toMatch(new RegExp(`^pii-review-report-.*\\.${ext}$`));}
   const check=async()=>{const {jsonc,bytes}=await exports(page);expect(bytes).not.toContain('219-09-9999');const d=jsonc.documents[0];
    expect(d.pages[0].blocks[1].rows[1].cells).toEqual(['Alpha','1999','1,234.56']);const l=lines(d);expect(l[1]).toMatchObject({rawText:'ment for SSN: [REDACTED_SSN] in the plan.',edited:true,confidence:null});expect(l[0]).toMatchObject({edited:false});};
   await check();await page.reload({waitUntil:'load'});await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(1);await scan(page);await check();

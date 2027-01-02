@@ -22,7 +22,7 @@ For the release status, see `RELEASE_GATE.md`.
 - `RELEASE_GATE.md` is the only status source. Remove status text and stale claims from the other documents, for example the LLM schema and prompt editor, which the application does not have.
 - GitHub Pages: stop the publication of `offline.html`. It could not work without the `vendor/` files. The offline ZIP is the only offline distribution.
 - Remove `scripts/sync_pii.py`. `scripts/build_editions.py` replaces it.
-- PII window: replace "Compliant with PBGC IM…" by "Designed with reference to PBGC IM…". The application claims no compliance and no approval.
+- PII window: replace "Compliant with PBGC IM…" by "Designed with reference to PBGC IM…". The application claims no compliance and no approval. The PII report files are now `pii-review-report-…`, not `pii-compliance-report-…`; their contents are unchanged.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 

@@ -877,8 +877,8 @@
             if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const stamp = getFormattedTimestamp();
-            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-compliance-report-${stamp}.json`);
-            showToast('Downloaded PII compliance JSON report', 'download');
+            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-review-report-${stamp}.json`);
+            showToast('Downloaded PII review JSON report', 'download');
         }
 
         function exportPiiComplianceReportCsv() {
@@ -892,6 +892,6 @@
             });
             const csv = rows.map(row => row.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
             const stamp = getFormattedTimestamp();
-            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-compliance-report-${stamp}.csv`);
-            showToast('Downloaded PII compliance CSV report', 'download');
+            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-review-report-${stamp}.csv`);
+            showToast('Downloaded PII review CSV report', 'download');
         }
