@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased - v1.11.0
+## v1.11.0 (not released)
+
+For the release status, see `RELEASE_GATE.md`.
 
 - Generate both editions from one source in `src/`. CI rejects drift. This replaces the PII-only comparison.
 - CDN edition: pin all libraries to the exact offline versions. Use the same OCR models as the offline edition (`4.0.0`, not `4.0.0_best_int`). OCR results can differ from rc.2 in this edition.
@@ -12,10 +14,22 @@
 - Folder drop: load all files. Before, only the first 100 entries of each folder, and only the first dropped folder, were loaded.
 - Low-confidence wizard: show each word one time. Before, Accept skipped every second word. A correction now changes only the selected word, not all equal words on the page. If the position is not certain, nothing changes and a message appears.
 - JSONC export: add the page structure `pages[] > blocks[] > paragraphs[] > lines[]` with the confidence of each OCR line, a low-confidence mark (below 75), and the position. `cleanedText` joins words divided at line ends and makes white space uniform; raw text is unchanged. The output has a `schemaVersion` and a JSON Schema (`schema/bulk-ocr-export.schema.json`, also in the offline package).
-- **Changed for JSONC consumers:** a PDF with n pages is now one document with n pages, not n documents. `extractedText` contains all pages. `metadata.totalItems` still counts pages; `metadata.totalDocuments` counts documents. The `.json` export is unchanged.
+- **Changed for JSONC consumers:** a PDF with n pages is now one document with n pages, not n documents. `extractedText` contains all pages, with the line `[page break]` between them. `metadata.totalItems` still counts pages; `metadata.totalDocuments` counts documents. The `.json` export is unchanged.
 - Tables: export rows and cells only if the structure is certain (CSV, spreadsheets, and strictly aligned OCR or PDF lines with a numeric column). Otherwise the lines stay as they are.
 - JSONL export: one document on each line, behind the same PII export gate.
 - The stored structure holds positions only, not text. Thus a redaction applies to all exports. If cleaned text shows a PII pattern that the raw text does not show, it is omitted and marked `pii_check`.
+- Third-party notices: add `dingbat-to-unicode` and `eastasianwidth`. One record stays open: `dlv@1.1.3` has no notice upstream.
+- `RELEASE_GATE.md` is the only status source. Remove status text and stale claims from the other documents, for example the LLM schema and prompt editor, which the application does not have.
+- GitHub Pages: stop the publication of `offline.html`. It could not work without the `vendor/` files. The offline ZIP is the only offline distribution.
+- Remove `scripts/sync_pii.py`. `scripts/build_editions.py` replaces it.
+- PII window: replace "Compliant with PBGC IM…" by "Designed with reference to PBGC IM…". The application claims no compliance and no approval. The PII report files are now `pii-review-report-…`, not `pii-compliance-report-…`; their contents are unchanged.
+- Corrections after the independent audit of the structure export:
+  - **Export gate (owner decision):** a PII value that a page break divides between two pages is now a finding with severity high. It blocks all exports until it is redacted or reviewed. Redaction removes both parts.
+  - After an edit that joins two lines, the export also joins them. Before, a line could show a value that the scan did not see.
+  - Cleaned text keeps the white space between digits, so that it cannot restore a redacted value. JSONC comments mark line breaks in file names with `␤`. If a line alone shows a value that the scan reported in another form, the page is exported as one line.
+  - Cleaned text and table cells are omitted if they show a PII value in a form that the raw text does not have.
+  - An edit of spreadsheet text does not put data under the wrong sheet. If a sheet title is lost, the export uses plain text blocks.
+  - File intake continues in memory if browser storage is blocked or full, with a warning. Before, the intake stopped with no message, and files were lost.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 

@@ -16,18 +16,18 @@ Versions and licenses below were checked against the installed browser bundles a
 
 Available source-backed notices for bundled runtime libraries are in `third-party-licenses/`. Direct development/test dependencies are locked in root `package-lock.json`: `@playwright/test` 1.57.0 (Apache-2.0), `ajv` 8.21.0 (MIT) and `jsonc-parser` 3.3.1 (MIT); their transitive packages and exact versions are also recorded in that lockfile. CI-only Python fixture/verifier tools are pinned in `.github/workflows/regression.yml`: Pillow 11.3.0, ReportLab 4.4.4, python-docx 1.2.0, xlwt 1.3.0, openpyxl 3.1.5, and pyzipper 0.3.6. These tools are not included in the office distribution. The distribution includes the browser app, OCR core and models, format parsers, and ZIP implementation. It requires no Node.js, Python, package installation, local server, or internet connection from the office user.
 
-Known operating limits: OCR requires Web Workers and WebAssembly; enterprise browser policies can disable them. Users must review OCR output when accuracy is uncertain. Text redaction does not erase the original source file. Actual office/browser compatibility is subject to subsequent user acceptance testing. No formal PBGC approval is claimed.
+Known operating limits: OCR requires Web Workers and WebAssembly; enterprise browser policies can disable them. Users must review OCR output when accuracy is uncertain. Text redaction does not erase the original source file. Actual office/browser compatibility is subject to subsequent user acceptance testing. For the release status, see `RELEASE_GATE.md` in the repository.
 
 
 ## L1 bundle examination
 
 Application baseline: `8d7f72bb45f9e979afcbcdf95139792e44f1379a`. No application code changed.
 
-All 13 distributed JavaScript/WASM-wrapper files were compared with their exact upstream npm tarballs or CDN bytes. The two compressed language model files retain the previous tessdata provenance. Both editions' inline `tesseractWorkerCode` script text is byte-for-byte identical to the npm 5.1.1 worker (ignoring surrounding whitespace). Other inline application scripts are original application code; the CDN edition also references network libraries which are not included in the offline archive.
+All 13 distributed JavaScript/WASM-wrapper files were compared with their exact upstream npm tarballs or CDN bytes. The two compressed language model files retain the previous tessdata provenance. The inline `tesseractWorkerCode` script text of the offline edition is byte-for-byte identical to the npm 5.1.1 worker (ignoring surrounding whitespace). Other inline application scripts are original application code; the CDN edition also references network libraries which are not included in the offline archive.
 
 - Tesseract: examined both upstream `.LICENSE.txt` files and the worker, main and ESM maps. All 12 worker map dependency source-file entries (10 distinct packages) match the corresponding exact npm source file bytes from the v5.1.1 build lock. The original extracted license files are included in the notice group.
 - Tesseract core: examined the v5.1.1 source commit `027867a5ab2e2e5b3736757b199b39e07706cf99` build scripts, pinned submodules and Emscripten 3.1.38. The four distributed WASM wrappers match the npm package. Added the native dependency and toolchain notices (build provenance, not a symbol-level SBOM).
-- Mammoth: the exact npm minified browser bundle matches; its unminified companion lists 17 modules including Mammoth itself. JSZip's nested browser bundle has its own source-lock candidate coverage. The declared BSD-2-Clause notice for dingbat-to-unicode@1.0.1 is incomplete: its exact npm package and upstream source commit `b27f259b49907f99b1b9097abba5a9668106b779` contain no full license text or copyright line.
+- Mammoth: the exact npm minified browser bundle matches; its unminified companion lists 17 modules including Mammoth itself. JSZip's nested browser bundle has its own source-lock candidate coverage. `dingbat-to-unicode@1.0.1` has no notice in its npm package. The author added the full BSD-2-Clause text in 1.0.2; that text is now included.
 - PDF.js: compared both minified files and examined their package's corresponding non-minified maps. Added upstream copyright/Apache notices for Glyph & Cog CCITT/flate ports and Opera MurmurHash3.
 - SheetJS: the exact xlsx.full.min.js matches; examined the full source map (no sourcesContent), codepage version marker, non-minified xlsx.js and dependency metadata. Components with unconfirmed inclusion or version are identified as such.
 - zip.js: exact bundle match, examined the release source build configuration. The inline WASM and JS compression code correspond to zlib-streams and zlib-streams-ts byte-matched upstream commits, respectively, as identified below. The WASM stream source commit has no standalone license file; the exact npm wrapper header and pinned zlib notice are included.
@@ -215,10 +215,12 @@ All 13 distributed JavaScript/WASM-wrapper files were compared with their exact 
 | yaml@2.6.0 | ISC | Tailwind-3.4.17-source-lock-notices.txt | conservative source-lock coverage; CDN membership/version not independently established |
 | set-immediate-shim@1.0.1 | MIT | JSZip-3.7.1-source-lock-notices.txt | JSZip v3.7.1 source-lock candidate; exact upstream tag license |
 | wrap-ansi@7.0.0 | MIT | Tailwind-3.4.17-source-lock-notices.txt | conservative source-lock coverage; CDN membership/version not independently established |
+| dingbat-to-unicode@1.0.1 | BSD-2-Clause | Mammoth-1.6.0-bundled-components.txt | bundled; 1.0.1 has no notice file; notice that the author published in 1.0.2 with the same license declaration |
+| eastasianwidth@0.2.0 | MIT | Tailwind-3.4.17-source-lock-notices.txt | conservative source-lock coverage; code not found in the CDN bundle; 0.2.0 has no notice file; notice that the maintainer published later |
 
 ### Unresolved notice and provenance items
 
-- dingbat-to-unicode@1.0.1: BSD-2-Clause; exact package has no full notice
-- dlv@1.1.3: Tailwind source-lock candidate; no full notice retrieved
-- eastasianwidth@0.2.0: Tailwind source-lock candidate; no full notice retrieved
+- dlv@1.1.3: MIT; code found in the Tailwind CDN bundle; no upstream notice text exists
+  - Evidence: the bundle contains the complete `dlv` function. The npm tarball (SHA-256 `7c316193a4d49e70b3f552e4d52573ecb5b8154075f049cb30c9c2dc9ebb7c90`), source tag `1.1.3` and the full repository history contain no license file and no copyright line. `package.json` declares MIT and names the author Jason Miller. The README links to an external page for the MIT text.
+  - No notice was written here in the place of the author. Version 1.1.3 is the newest version.
 - Exact CDN source-map/component membership and complete native/WASM symbol-level closure remain unverified. The notice inclusion test does not establish completeness of licenses or legal sufficiency.

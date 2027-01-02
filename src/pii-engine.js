@@ -232,9 +232,75 @@
             return findings;
         }
 
+        // PII matches in a text: [{ type, policy, confidence, value, start, end }]
+        function piiMatches(text) {
+            return pbgcPatterns.flatMap(det => [...text.matchAll(new RegExp(det.pattern, det.flags))]
+                .map(m => ({ type: det.type, policy: det.policy, confidence: det.confidence, value: m[0], start: m.index, end: m.index + m[0].length })));
+        }
+
+        // PII values that a page break of a PDF divides. The detectors read each page separately and do not see them.
+        // Each value is one finding with two parts, and each part is a range in the text of its page. The severity is
+        // always high, thus the export gate blocks until the user redacts or reviews the value.
+        function dividedPiiFindings(scanId) {
+            const findings = new Map();
+            for (const all of documentGroups()) {
+                const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim());
+                for (let i = 1; i < pages.length; i++) {
+                    const [first, second] = [pages[i - 1], pages[i]];
+                    const end = first.text.trimEnd().length;
+                    const from = Math.max(0, end - 200);
+                    const start = second.text.length - second.text.trimStart().length;
+                    const before = first.text.slice(from, end);
+                    const after = second.text.slice(start, start + 200);
+                    for (const gap of ['\n\n', ' ']) {
+                        for (const m of piiMatches(before + gap + after)) {
+                            if (m.start >= before.length || m.end <= before.length + gap.length) continue;
+                            const range1 = { start: from + m.start, end };
+                            // The value is complete on one of the pages: the detectors report it there.
+                            const end2 = m.end - before.length - gap.length;
+                            if (piiMatches(before.slice(m.start)).concat(piiMatches(after.slice(0, end2))).some(k => k.type === m.type)) continue;
+                            const range2 = { start, end: start + end2 };
+                            const id = 'pii_' + piiHash(JSON.stringify([first.id, second.id, 'page break', m.type, m.value.replace(/\s+/g, ' '), range1.start]));
+                            findings.set(id, {
+                                id,
+                                scanId,
+                                fileId: first.id,
+                                file: `${first.name} + (p. ${second.pageNumber})`,
+                                field: 'page break',
+                                type: m.type,
+                                match: m.value,
+                                masked: m.value.length <= 4 ? '****' : '*'.repeat(m.value.length - 4) + m.value.slice(-4),
+                                severity: 'high',
+                                confidence: m.confidence,
+                                policy: `Divided between pages ${first.pageNumber} and ${second.pageNumber}. ${m.policy}`,
+                                action: 'redact',
+                                status: 'pending',
+                                resolvedAt: null,
+                                scannedAt: Date.now(),
+                                parts: [[first, range1], [second, range2]].map(([item, range]) =>
+                                    ({ fileId: item.id, field: 'text', type: m.type, match: item.text.slice(range.start, range.end), range, action: 'redact' }))
+                            });
+                        }
+                    }
+                }
+            }
+            return [...findings.values()];
+        }
+
+        // The pages of one PDF are one document; each other item is a document with one page.
+        function documentGroups() {
+            const groups = new Map();
+            for (const item of fileQueue) {
+                const key = item.pageNumber ? item.sourceId || 'path:' + JSON.stringify([item.path, item.sourceFilename]) : item;
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(item);
+            }
+            return [...groups.values()].map(all => all.sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0)));
+        }
+
         function scanPbgcCorpus() {
             const diag = computePiiDiag();
-            return { findings: computePiiCorpus(diag, piiScanId), diag };
+            return { findings: [...computePiiCorpus(diag, piiScanId), ...dividedPiiFindings(piiScanId)], diag };
         }
 
         async function runPbgcPiiScan() {
@@ -258,6 +324,7 @@
                 const fresh = computePiiCorpus(diag, scanId);
                 updatePiiDiagnostics(diag);
                 if (diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
+                fresh.push(...dividedPiiFindings(scanId));
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
                 const persistedById = await loadPersistedPiiReviewMap();
 
@@ -534,6 +601,12 @@
             for (const f of findings || []) {
                 if (f.status !== 'resolved' || !['redact', 'erase'].includes(f.action)) continue;
                 const match = String(f.match || '');
+                if (f.range) {
+                    // One part of a value that a page break divides: redact this place only.
+                    if (!match || text.slice(f.range.start, f.range.end) !== match) throw new Error('Redaction source is stale or absent');
+                    intervals.push({ start: f.range.start, end: f.range.end, erase: f.action === 'erase', type: String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') || 'PII' });
+                    continue;
+                }
                 if (!match || !text.includes(match)) throw new Error('Redaction source is stale or absent');
                 for (let at = text.indexOf(match); at !== -1; at = text.indexOf(match, at + 1)) {
                     intervals.push({ start: at, end: at + match.length, erase: f.action === 'erase',
@@ -716,7 +789,8 @@
             }
 
             const applyBtn = document.getElementById('piiApplyRedactionsBtn');
-            const targets = pbgcPiiFindings.filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
+            const targets = pbgcPiiFindings.filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
+                .flatMap(f => f.parts ? f.parts.map(part => ({ ...part, action: f.action, status: f.status })) : [f]);
             const docs = new Set(targets.map(f => f.fileId));
             if (targets.length === 0) {
                 showToast('No resolved findings marked for redaction or erasure', 'info');
@@ -877,8 +951,8 @@
             if (!piiExportGuard()) return;
             const report = buildPiiComplianceReport();
             const stamp = getFormattedTimestamp();
-            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-compliance-report-${stamp}.json`);
-            showToast('Downloaded PII compliance JSON report', 'download');
+            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `pii-review-report-${stamp}.json`);
+            showToast('Downloaded PII review JSON report', 'download');
         }
 
         function exportPiiComplianceReportCsv() {
@@ -892,6 +966,6 @@
             });
             const csv = rows.map(row => row.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
             const stamp = getFormattedTimestamp();
-            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-compliance-report-${stamp}.csv`);
-            showToast('Downloaded PII compliance CSV report', 'download');
+            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `pii-review-report-${stamp}.csv`);
+            showToast('Downloaded PII review CSV report', 'download');
         }

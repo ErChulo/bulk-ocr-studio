@@ -185,17 +185,23 @@
         // positions, and newEnd - start is the length of the new part. A touched line loses its confidence.
         function moveLayout(layout, edits, text) {
             if (!layout || !layout.lines && !layout.sheets) return layout || null;
-            const move = (at, isEnd) => {
+            // after: an insertion at the position itself goes before it.
+            const move = (at, isEnd, after = false) => {
                 let shift = 0;
                 for (const e of edits) {
                     const insert = e.start === e.oldEnd;
-                    if (isEnd ? e.start > at || e.start === at && !insert : e.start >= at) break;
+                    if (after && insert ? e.start > at : isEnd ? e.start > at || e.start === at && !insert : e.start >= at) break;
                     if (e.oldEnd > at) return e.newEnd + shift;
                     shift += e.newEnd - e.oldEnd;
                 }
                 return at + shift;
             };
-            if (layout.sheets) return { ...layout, sheets: layout.sheets.map(at => move(at, false)) };
+            if (layout.sheets) {
+                // If a sheet title is lost, the data of that sheet would get the name of another sheet. Use no structure then.
+                const sheets = layout.sheets.map(at => move(at, false, true));
+                const found = at => text.startsWith('[Sheet: ', at) && (!at || text[at - 1] === '\n');
+                return sheets.every((at, i) => found(at) && (!i || at > sheets[i - 1])) ? { ...layout, sheets } : null;
+            }
             const touched = (s, e) => edits.some(x => x.start === x.oldEnd ? x.start >= s && x.start <= e : x.start < e && x.oldEnd > s);
             const lines = [];
             let cursor = 0;
@@ -206,7 +212,9 @@
                     if (!raw) continue;
                     const start = from + part.index + part[0].indexOf(raw);
                     const end = start + raw.length;
-                    const whole = cells && cells.every(([a, b]) => a >= start && b <= end);
+                    // Keep the cells only if they still cover the line and white space separates them.
+                    const whole = cells && cells[0][0] === start && cells[cells.length - 1][1] === end &&
+                        cells.every(([a], i) => !i || a > cells[i - 1][1] && !text.slice(cells[i - 1][1], a).trim());
                     lines.push({ start, end, confidence: null, bbox: base ? base.bbox : null, block: base ? base.block : 0,
                         paragraph: base ? base.paragraph : 0, edited: true, ...(whole ? { cells } : {}) });
                 }
@@ -221,7 +229,32 @@
                 cursor = end;
             }
             add(cursor, text.length, lines[lines.length - 1]);
-            return { ...layout, lines };
+            // Join lines that no white space separates. If not, a line could show a part of a longer token, and the
+            // PII scan of the text does not see that part as a value.
+            const joined = [];
+            for (const line of lines) {
+                const last = joined[joined.length - 1];
+                if (!last || last.end !== line.start) {
+                    joined.push(line);
+                    continue;
+                }
+                const { cells, ...rest } = last;
+                const [a, b] = [last.bbox, line.bbox];
+                joined[joined.length - 1] = { ...rest, end: line.end, confidence: null, edited: true,
+                    bbox: a && b ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : a || b };
+            }
+            return { ...layout, lines: joined };
+        }
+
+        // Move the layout after an edit in a text box. A text box changes CRLF to LF; do this as separate small edits.
+        function editLayout(layout, oldText, newText) {
+            if (oldText.includes('\r') && !newText.includes('\r')) {
+                const unix = oldText.replace(/\r\n?/g, '\n');
+                const edits = [...oldText.matchAll(/\r\n?/g)].map(m => ({ start: m.index, oldEnd: m.index + m[0].length, newEnd: m.index + 1 }));
+                layout = moveLayout(layout, edits, unix);
+                oldText = unix;
+            }
+            return moveLayout(layout, [textEdit(oldText, newText)], newText);
         }
 
         // Parse delimited text. Each record: { start, end, cells }. Return null if a quote is not correct.
@@ -337,25 +370,32 @@
             return { source: 'text', blocks };
         }
 
-        // Join a word that a hyphen divides at a line end, and make white space uniform. Digits are never joined.
-        function cleanLines(lines, keepLines) {
-            const tidy = s => s.replace(/\s+/g, ' ').trim();
-            if (keepLines) return lines.map(tidy).join('\n');
-            return tidy(lines.join('\n').replace(/(\p{L})[-\u00ad][ \t]*\n\s*(?=\p{Ll})/gu, '$1'));
-        }
-
-        // PII values in a text, without white space.
-        function piiValues(text) {
-            const values = new Set();
-            for (const det of pbgcPatterns) for (const m of text.matchAll(new RegExp(det.pattern, det.flags))) values.add(m[0].replace(/\s+/g, ''));
-            return values;
+        // Join a word that a hyphen divides at a line end, and make white space uniform. White space between two digits
+        // does not change: a changed form could show a value that the user redacted in that form.
+        function cleanText(raw, keepLines) {
+            const joined = keepLines ? raw : raw.replace(/(\p{L})[-\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, '$1');
+            return joined.trim().replace(/\s+/g, (space, at, all) =>
+                /\d/.test(all[at - 1]) && /\d/.test(all[at + space.length] || '') ? space : keepLines && /[\r\n]/.test(space) ? '\n' : ' ');
         }
 
         // Export form of one page. Cleaned text can show PII that the scan of the raw text did not see, for
-        // example an e-mail address that a line end divided. Such a paragraph gets no cleaned text.
+        // example an e-mail address that a line end divided. Such a paragraph gets no cleaned text. A value with
+        // other white space is also new: the user can redact one form of a value and keep the other form.
         function exportPage(item) {
             const text = item.text || '';
-            const { source, blocks } = layoutBlocks(text, item.layout);
+            let known = null;
+            const isNew = value => piiMatches(value).some(m => {
+                known = known || piiMatches(text).map(k => k.value);
+                return !known.some(k => k.includes(m.value));
+            });
+            const between = '\n\u0000\n';
+            let { source, blocks } = layoutBlocks(text, item.layout);
+            // A line can show a value that an overlapping match hid from the scan. Use the page as one line then.
+            if (isNew(blocks.flatMap(b => b.paragraphs.flat()).map(l => text.slice(l.start, l.end)).join(between))) {
+                const start = text.length - text.trimStart().length;
+                source = 'text';
+                blocks = [{ type: 'text', name: null, rows: null, paragraphs: [[{ start, end: text.trimEnd().length, confidence: null, bbox: null, edited: null }]] }];
+            }
             const cleaned = [];
             const result = {
                 pageNumber: item.pageNumber || null,
@@ -366,7 +406,7 @@
                     name: block.name,
                     paragraphs: block.paragraphs.map(lines => {
                         const paragraph = {
-                            cleanedText: cleanLines(lines.map(l => text.slice(l.start, l.end)), block.type !== 'text'),
+                            cleanedText: cleanText(text.slice(lines[0].start, lines[lines.length - 1].end), block.type !== 'text'),
                             cleanedTextOmitted: null,
                             lines: lines.map(l => ({
                                 rawText: text.slice(l.start, l.end),
@@ -379,43 +419,43 @@
                         cleaned.push(paragraph);
                         return paragraph;
                     }),
-                    rows: block.rows ? block.rows.map(cells => ({ cells })) : null
+                    rows: block.rows ? block.rows.map(cells => ({ cells })) : null,
+                    rowsOmitted: null
                 }))
             };
-            const changed = cleaned.filter(p => p.cleanedText !== p.lines.map(l => l.rawText).join('\n'));
-            if (changed.length) {
-                const known = piiValues(text);
-                const isNew = value => [...piiValues(value)].some(v => !known.has(v));
-                if (isNew(changed.map(p => p.cleanedText).join('\n\u0000\n'))) {
-                    for (const p of changed) {
-                        if (isNew(p.cleanedText)) {
-                            p.cleanedText = null;
-                            p.cleanedTextOmitted = 'pii_check';
-                        }
+            for (const block of result.blocks) {
+                if (block.rows && isNew(block.rows.map(r => r.cells.join(between)).join(between))) {
+                    block.rows = null;
+                    block.rowsOmitted = 'pii_check';
+                    if (block.type === 'table') block.type = 'text';
+                }
+            }
+            const changed = cleaned.filter(p => !text.includes(p.cleanedText));
+            if (changed.length && isNew(changed.map(p => p.cleanedText).join(between))) {
+                for (const p of changed) {
+                    if (isNew(p.cleanedText)) {
+                        p.cleanedText = null;
+                        p.cleanedTextOmitted = 'pii_check';
                     }
                 }
             }
             return result;
         }
 
-        // Export documents. The pages of one PDF are one document; each other item is a document with one page.
+        // No PII pattern can match across this text. Without it, joined pages could show a value that no scan saw.
+        const PAGE_BREAK = '\n\n[page break]\n\n';
+
         function buildExportDocuments() {
-            const groups = new Map();
-            for (const item of fileQueue) {
-                const key = item.pageNumber ? item.sourceId || 'path:' + JSON.stringify([item.path, item.sourceFilename]) : item;
-                if (!groups.has(key)) groups.set(key, []);
-                groups.get(key).push(item);
-            }
             const documents = [];
-            for (const all of groups.values()) {
-                const items = all.filter(f => f.status === 'completed').sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0));
+            for (const all of documentGroups()) {
+                const items = all.filter(f => f.status === 'completed');
                 if (!items.length) continue;
                 const first = items[0];
                 const isPdf = Boolean(first.pageNumber);
                 const pageCount = isPdf ? Math.max(first.sourcePageCount || 0, ...all.map(f => f.pageNumber)) : 1;
                 const done = new Set(items.map(f => f.pageNumber));
                 const methods = new Set(items.map(f => f.extractionMethod || null));
-                const extractedText = items.map(f => f.text || '').join('\n\n');
+                const extractedText = items.map(f => f.text || '').join(PAGE_BREAK);
                 documents.push({
                     schemaVersion: '1.0.0',
                     id: String(isPdf && first.sourceId || first.id || ''),
@@ -426,7 +466,7 @@
                     extractionMethod: methods.size === 1 ? [...methods][0] : 'mixed',
                     mimeType: String(first.type || ''),
                     sizeBytes: Number(first.size) || 0,
-                    wordCount: extractedText.split(/\s+/).filter(Boolean).length,
+                    wordCount: items.reduce((n, f) => n + (f.text || '').split(/\s+/).filter(Boolean).length, 0),
                     lowConfidenceWordsCount: items.reduce((n, f) => n + (f.lowConfidenceWords || []).length, 0),
                     lowConfidenceThreshold: LOW_CONFIDENCE,
                     extractedText,

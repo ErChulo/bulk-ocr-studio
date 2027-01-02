@@ -1,5 +1,7 @@
 # X1 application HTML sink inventory
 
+Historical record for the commits named below. Line numbers and file layout changed in v1.11.0. For the release status, see `RELEASE_GATE.md`.
+
 Baseline: `e3639977353df16af1eb930736c08c15c5d8036a`. Corrected application code: `c939a860033f31f5a98ca0247df31c827d28bf99`; code and final regression test evidence commit: `cc5102a42bba2b4d91cbb6c70e827a05b2a6c8da`.
 
 Scope: the application markup and application scripts in `o-bulk-ocr-studio/index.html` (offline) and `bulk-ocr-app/index.html` (CDN). Vendor scripts, assets and bundled vendor-worker code are excluded. Online line numbers are offline line numbers plus six. The PII engine is generated from `src/pii-engine.js`; the PII modal is generated from `src/pii-modal.html`. No new runtime dependencies.

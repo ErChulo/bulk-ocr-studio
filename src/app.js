@@ -429,6 +429,16 @@
             let addedCount = 0;
             const skipped = [];
             const failed = [];
+            // Storage can be blocked by policy or full. The item is then in memory only; the intake continues.
+            let notStored = 0;
+            const store = async record => {
+                try {
+                    await db.pages.put(record);
+                } catch (error) {
+                    notStored++;
+                    console.warn('Item not stored:', error);
+                }
+            };
             showLoadingSpinner('Parsing Documents', 'Reading directories, parsing spreadsheets, text, and rendering PDFs...');
 
             try {
@@ -502,7 +512,7 @@
                                 };
                                 fileQueue.push(itemData);
                                 
-                                await db.pages.put({
+                                await store({
                                     id,
                                     ...source,
                                     name: itemData.name,
@@ -568,7 +578,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -630,7 +640,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -684,7 +694,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -724,7 +734,7 @@
                         };
                         fileQueue.push(itemData);
 
-                        await db.pages.put({
+                        await store({
                             id,
                             ...source,
                             name: itemData.name,
@@ -748,10 +758,11 @@
             if (addedCount > 0 || skipped.length > 0) {
                 const list = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
                 const parts = [];
-                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue & IndexedDB`);
+                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue${notStored ? '' : ' & IndexedDB'}`);
+                if (notStored > 0) parts.push(`Warning: browser storage is not available. ${notStored} item(s) are in memory only. Export them before you close the app`);
                 if (skipped.length > 0) parts.push(`${skipped.length} file(s) skipped (already in the queue): ${list(skipped)}`);
                 if (failed.length > 0) parts.push(`${failed.length} file(s) failed: ${list(failed)}`);
-                showToast(parts.join('. '), skipped.length || failed.length ? 'alert-circle' : 'check-circle');
+                showToast(parts.join('. '), skipped.length || failed.length || notStored ? 'alert-circle' : 'check-circle');
             }
             if (addedCount > 0) {
                 if (fileQueue.length > 0 && !activeInspectorId) {
@@ -1576,7 +1587,7 @@ previewUrl
                 item.lowConfidenceWords = item.lowConfidenceWords || [];
                 const edit = textEdit(item.text || '', newText);
                 moveLowConfWords(item.lowConfidenceWords, item.text || '', edit);
-                item.layout = moveLayout(item.layout, [edit], newText);
+                item.layout = editLayout(item.layout, item.text || '', newText);
                 item.text = newText;
                 await db.pages.update(item.id, { text: newText, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                 renderResultsGrid();
@@ -1787,7 +1798,8 @@ previewUrl
                 piiFindings: pbgcPiiFindings.length,
                 cleanedTextOmitted: pages.reduce((n, p) => n + p.blocks.flatMap(b => b.paragraphs).filter(x => x.cleanedTextOmitted).length, 0)
             };
-            const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, ' ');
+            // Use a visible mark, not a space: a space could change the name into a PII value.
+            const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, '\u2424');
 
             const parts = [
                 `{\n`,
@@ -1895,7 +1907,8 @@ previewUrl
             refreshIcons();
 
             toast.classList.remove('translate-y-20', 'opacity-0');
-            setTimeout(() => {
+            clearTimeout(showToast.timer); // An earlier message must not hide this one.
+            showToast.timer = setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 3500);
+            }, Math.max(3500, message.length * 60));
         }

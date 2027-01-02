@@ -1,22 +1,13 @@
 # Bulk OCR & LLM Pipeline Studio
 
-![Version](https://img.shields.io/badge/version-v1.11.0--rc.2-blue.svg)
-[![Release candidate](https://img.shields.io/badge/maturity-release%20candidate-brightgreen.svg)](https://github.com/ErChulo/bulk-ocr-studio/releases)
-[![Office testing gates](https://img.shields.io/badge/office%20testing%20gates-15%2F15%20PASS-brightgreen.svg)](https://github.com/ErChulo/bulk-ocr-studio/blob/fix/pii-sync/RELEASE_GATE.md)
-[![CI](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml/badge.svg?branch=fix%2Fpii-sync)](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml?query=branch%3Afix%2Fpii-sync)
-![Last Commit](https://img.shields.io/github/last-commit/ErChulo/bulk-ocr-studio/fix/pii-sync)
+[![CI](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml/badge.svg)](https://github.com/ErChulo/bulk-ocr-studio/actions/workflows/regression.yml)
 ![License](https://img.shields.io/github/license/ErChulo/bulk-ocr-studio)
-![Client-Side](https://img.shields.io/badge/client--side-100%25-success.svg)
-![Storage](https://img.shields.io/badge/storage-IndexedDB-orange.svg)
-![Offline tests](https://img.shields.io/badge/offline-CI%20scope%20tested-blue.svg)
 
-> **Release candidate — office acceptance testing:** Version `v1.11.0-rc.2` passes all 15 bounded gates, including the repository owner’s revised G14 criterion (2026-12-17) only. The closure commit `01ddae9` passed all CI checks. Use the verified RC package for office acceptance testing, not production deployment. Known license and component-proof gaps remain listed in `RELEASE_GATE.md` and `o-bulk-ocr-studio/VENDOR_INVENTORY.md`. No legal review was performed; the independent application audit was not a full security review. No formal PBGC approval is claimed. Office deployment remains subject to user acceptance testing and managed-browser policy.
+**Release status:** see [`RELEASE_GATE.md`](RELEASE_GATE.md). It is the only status source. Limits: [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md).
 
-**Offline office package:** See [GitHub releases](https://github.com/ErChulo/bulk-ocr-studio/releases) for the v1.11.0-rc.2 prerelease and offline ZIP. Extract the ZIP, then open `o-bulk-ocr-studio/index.html` directly. See [office setup](o-bulk-ocr-studio/OFFICE_SETUP.md).
+**Offline office package:** See [GitHub releases](https://github.com/ErChulo/bulk-ocr-studio/releases) for the offline ZIP. Extract the ZIP, then open `o-bulk-ocr-studio/index.html` directly. See [office setup](o-bulk-ocr-studio/OFFICE_SETUP.md).
 
-![Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)
-
-**Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured, schema-compliant **JSONC (JSON with Comments)** payloads ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing. See the offline release notes and known limitations before use.
+**Bulk OCR & LLM Pipeline Studio** is a 100% client-side, browser-based document ingestion and Optical Character Recognition (OCR) studio. It ingests, parses, and packages messy multi-format document corpora into structured **JSONC (JSON with Comments)** and **JSONL** files, with a published JSON Schema, ready for downstream Large Language Model (LLM) agents, Retrieval-Augmented Generation (RAG) pipelines, and automated data extraction modules — with browser-local processing.
 
 It ships in **two editions**:
 
@@ -25,9 +16,9 @@ It ships in **two editions**:
 | **Bulk OCR Studio** | `bulk-ocr-app/` | CDN-loaded libraries (needs network for first load) |
 | **Offline Bulk OCR Studio** | `o-bulk-ocr-studio/` | Self-contained offline distribution; CI tests through `file://` with external requests blocked |
 
-### RC test scope
+### Test scope
 
-The offline RC includes vendored OCR, PDF, Word, spreadsheet, and ZIP runtime files. CI verifies the deterministic archive, functional format fixtures, selected English/Spanish OCR benchmark pages, JSON/JSONC exports, IndexedDB recovery, and independent AES-256 ZIP extraction. Tests use synthetic documents. This does not establish universal OCR accuracy or universal browser compatibility.
+The offline edition includes vendored OCR, PDF, Word, spreadsheet, and ZIP runtime files. CI verifies the deterministic archive, functional format fixtures, selected English/Spanish OCR benchmark pages, JSON/JSONC/JSONL exports, IndexedDB recovery, and independent AES-256 ZIP extraction. Tests use synthetic documents. This does not establish universal OCR accuracy or universal browser compatibility.
 
 Known limits: OCR requires Web Workers and WebAssembly, which enterprise browser policies can disable. Review OCR results when accuracy is uncertain. Text redaction does not erase the original source document. Actual office compatibility requires user acceptance testing. See `o-bulk-ocr-studio/VENDOR_INVENTORY.md` for third-party versions and notices.
 
@@ -49,8 +40,8 @@ The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](ht
 * **Per-Page Processing & Inspection**: Inspect, review, and manually edit extracted text page-by-page side-by-side with original document previews and VS Code-style file icons.
 * **PII review and redaction controls**: Scans document text for configured PII patterns, records per-finding review decisions, applies selected text redactions, blocks applicable exports until the scan/review gates pass, and provides JSON/CSV review reports. This describes application behavior; it does not claim formal PBGC approval or complete policy compliance.
 * **AES-256 Protected ZIP Export**: Password-protected batch ZIP export using WinZip AES-256; the tested exporter can be independently extracted with the correct password.
-* **PII Compliance Report Export**: Download JSON or CSV audit logs of findings, severities, statuses, decisions, and timestamps.
-* **LLM Schema & Prompt Packaging**: Embeds custom system prompts and target JSON Schemas directly into `.jsonc` exports so downstream LLMs know exactly how to validate and extract structured entities.
+* **PII Review Report Export**: Download JSON or CSV audit logs of findings, severities, statuses, decisions, and timestamps.
+* **Structure export**: Pages, blocks, paragraphs and lines with OCR confidence, and certain tables. See [Export structure](#export-structure).
 * **Real-Time Token Estimation**: Calculates approximate token usage in real time to ensure your batches fit within LLM context limits.
 * **Acrobat-Style Low-Confidence Review Wizard**: Flags uncertain OCR words with a visual context-image crop and inline correction.
 
@@ -60,7 +51,7 @@ The CDN edition is deployed at **[https://erchulo.github.io/bulk-ocr-studio/](ht
 * **`file://` Protocol Support**: CI opens the extracted offline distribution directly through `file://` and tests defined workflows with external HTTP/HTTPS requests blocked. The application needs Web Workers and WebAssembly for OCR; managed-browser controls may prevent operation.
 
 ### 3. Why It Exists
-Traditional OCR tools output flat text or fragile formats without provenance, making them difficult to pipe into LLMs. Bulk OCR Studio solves this by turning raw document folders into **self-describing, schema-validated JSONC payloads** equipped with system prompts, word counts, metadata, and comments for seamless RAG and agentic workflows — and, for restricted environments, does it entirely offline with enforced PII handling.
+Traditional OCR tools output flat text or fragile formats without provenance, making them difficult to pipe into LLMs. Bulk OCR Studio solves this by turning raw document folders into **structured JSONC and JSONL files** with word counts, metadata and a published schema — and, for restricted environments, does it entirely offline with enforced PII handling.
 
 ---
 
@@ -77,12 +68,12 @@ A built-in detector surfaces PII across the corpus with per-finding severity, ma
 * **Manual scan lifecycle**: the modal opens with a clear "not yet scanned" state; you click **Run PBGC Scan** and watch scanning feedback, instead of an invisible auto-scan on open.
 * **Deterministic findings**: stable, hash-based finding IDs — your review decisions **persist across re-scans** (no more wiping after the button).
 * **Enforcement gates (IM 05-09 / IM 10-03)**:
-  * Plaintext exports (TXT / JSON / JSONC) are **blocked** while critical/high findings await review.
+  * Plaintext exports (TXT / JSON / JSONC / JSONL) are **blocked** while critical/high findings await review.
   * An **override acknowledgment** lets you record a risk decision in-session (cleared on the next scan).
   * **AES-256 ZIP export** stays available but now **requires a password** whenever unresolved findings exist.
 * **Decisions survive reload**: review choices now persist to IndexedDB, so a page refresh no longer wipes your PII review work.
 * **Two-step redaction confirmation**: applying redactions now asks you to confirm ("Redact X / Erase Y in Z doc(s)") before permanently editing stored text — aligning with IM 15-03 disposal-friendly records management.
-* **Compliance report export**: JSON and CSV audit reports can be downloaded directly from the PII modal.
+* **Review report export**: JSON and CSV audit reports can be downloaded directly from the PII modal.
 * **Accessibility**: Esc closes modals, focus management on open, aria-live scan status, and fixed preview image handling.
 
 ---
@@ -92,7 +83,7 @@ A built-in detector surfaces PII across the corpus with per-finding severity, ma
 ### Running Locally
 
 **Offline edition (recommended, air-gapped):**
-* Just double-click `o-bulk-ocr-studio/index.html` — it runs fully from `file://` with all libraries vendored locally (verified on Chromium and Brave).
+* Just double-click `o-bulk-ocr-studio/index.html` — it runs fully from `file://` with all libraries vendored locally.
 
 **CDN edition:**
 * Because browsers restrict some sub-requests on `file://` for CDN assets, serve the folder with any static server:
@@ -113,24 +104,24 @@ A built-in detector surfaces PII across the corpus with per-finding severity, ma
    * Click **Select Folder** to point the app at an entire local directory of documents, or **Select Files** to choose individual documents.
    * Alternatively, drag and drop files/folders directly into the drop zone.
 2. **Run Batch Processing**:
-   * Choose your OCR language (English `eng` or Spanish `spa` offline).
-   * Click **Process Queue** and watch real-time progress bars, elapsed time, and live ETA countdowns.
+   * Choose your OCR language (English `eng` or Spanish `spa`).
+   * Click **Process** and watch real-time progress bars, elapsed time, and live ETA countdowns.
 3. **Run the PBGC PII Scan**:
    * Open **PBGC PII Scan**, click **Run PBGC Scan**, review each finding, and apply redactions.
-4. **Configure LLM Prompt & Schema (Optional)**:
-   * Open **LLM Schema & Prompt**, define your system prompt and target JSON Schema (e.g., Pydantic-generated).
-5. **Export**:
-   * Preview and download schema-ready **JSONC**, export a password-protected **AES-256 ZIP**, or download TXT/JSON of your processed corpus.
+4. **Export**:
+   * Preview and download **JSONC**, download **JSONL**, export a password-protected **AES-256 ZIP**, or download TXT/JSON of your processed corpus.
 
 ---
 
 ## 📸 Screenshots
 
+The screenshots show an older version with synthetic data.
+
 ### PBGC PII Detector — Empty State (pre-scan)
-![PII Modal Empty](pii-modal-empty.png)
+![PII Modal Empty](docs/screenshots/pii-modal-empty.png)
 
 ### PBGC PII Detector — Findings with Enforcement Gate
-![PII Modal Results](pii-modal-results.png)
+![PII Modal Results](docs/screenshots/pii-modal-results.png)
 
 ---
 
@@ -139,9 +130,9 @@ A built-in detector surfaces PII across the corpus with per-finding severity, ma
 ```text
 bulk-ocr-studio/
 ├── bulk-ocr-app/
-│   └── index.html              # CDN edition (single-file application)
+│   └── index.html              # CDN edition (generated)
 ├── o-bulk-ocr-studio/
-│   ├── index.html              # Offline air-gapped edition (single-file application)
+│   ├── index.html              # Offline air-gapped edition (generated)
 │   ├── README.md               # Offline edition documentation
 │   └── vendor/                 # 100% vendored libraries (zero CDN calls)
 │       ├── core/               # Tesseract WASM binaries
@@ -149,7 +140,11 @@ bulk-ocr-studio/
 │       └── *.js                # Tesseract, PDF.js, SheetJS, mammoth, zip.js, Lucide
 ├── design-system/
 │   └── MASTER.md               # Global design tokens and architecture standards
-├── uploads/                    # Sample uploads for local testing
+├── src/                        # Source of both editions
+├── schema/                     # JSON Schema of the export
+├── scripts/, tests/            # Build and test tools
+├── docs/screenshots/
+├── RELEASE_GATE.md             # Release status (only source)
 ├── PRODUCT.md                  # Product overview and downstream consumer specs
 ├── DESIGN.md                   # OKLCH-aligned design system and anti-slop rules
 ├── LICENSE                     # MIT license
@@ -162,10 +157,11 @@ bulk-ocr-studio/
 
 | Version | Highlights |
 |---|---|
+| **v1.11.0** | One source for both editions, PII defect corrections, safe file intake, structure export with JSON Schema, JSONL. See [`CHANGELOG.md`](CHANGELOG.md) |
 | **v1.10.2** | UX clarity fix: Apply Redactions pending counter, auto-scroll/highlight to first unresolved finding, clickable gate pills, in-banner resolve-all shortcut, final-resolution enable toast, and critical/high-first sort |
 | **v1.10.1** | Security fix: replace JSZip with zip.js for real WinZip AE-2 AES-256 ZIP encryption, add compatible-tool hint, keep IndexedDB-persisted PII review decisions and JSON/CSV compliance report export |
 | **v1.10.0** | PBGC PII enforcement lifecycle: manual scan, deterministic findings, decision persistence, export gates + override, mandatory ZIP password, bulk resolve, undo, two-step redaction confirmation, Esc/a11y polish, diagnostics fix |
-| **v1.9.0** | PBGC PII Detector & Redaction Studio (IM 05-09/IM 10-03), AES-256 ZIP export, Word macro (`.docm`) + Excel macro (`.xlsm`/`.xlsb`) support, VS Code-style inspector icons, JSONC live preview, low-confidence wizard polish |
+| **v1.9.0** | PBGC PII Detector & Redaction Studio (IM 05-09/IM 10-03), AES-256 ZIP export, Word macro (`.docm`) + Excel macro (`.xlsm`) support, VS Code-style inspector icons, JSONC live preview, low-confidence wizard polish |
 | **v1.8.0** | Offline edition maturity: vendored Tailwind + all libraries for zero-CDN air-gapped use, Spanish OCR model, timestamp naming, JSONC packaging refinements |
 | **v1.7.0** | Architecture, ui-ux-pro-max, and impeccable fine-tuning pass |
 | **v1.6.0** | Consistent timestamp naming, screen-size enforcement, Adobe Acrobat-style low-confidence OCR review wizard |
@@ -177,9 +173,6 @@ bulk-ocr-studio/
 | **v1.0.0** | Initial Bulk OCR Studio: batch OCR, PDF splitting, image ingestion |
 
 ---
-
-## 🛡️ License
-Distributed under the **MIT License**. See [LICENSE](LICENSE). Feel free to use, modify, and integrate into your data pipelines.
 
 ## Export structure
 
@@ -208,3 +201,6 @@ npm run test:unit
 Commit `src/` and both generated files. CI regenerates both editions and fails if they differ from the committed files.
 
 The editions may differ only in the edition name and in `src/editions/<edition>/`, which holds library paths. A test enforces this. The CDN edition uses the exact library and model versions of `o-bulk-ocr-studio/vendor/`; CI compares the bytes (`scripts/verify_cdn_assets.py`).
+
+## 🛡️ License
+Distributed under the **MIT License**. See [LICENSE](LICENSE). Feel free to use, modify, and integrate into your data pipelines.

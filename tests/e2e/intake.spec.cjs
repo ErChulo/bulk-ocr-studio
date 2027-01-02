@@ -104,4 +104,17 @@ for(const edition of editions){
   expect(out.words.length).toBeGreaterThan(3);let last=-1;
   for(const x of out.words){expect(Number.isInteger(x.start)).toBe(true);expect(out.text.slice(x.start,x.start+x.text.length)).toBe(x.text);expect(x.start).toBeGreaterThan(last);last=x.start;}
  });
+ for(const failure of ['storage blocked','storage full'])test(`${edition}: ${failure}: all files load in memory, with a warning, and can be exported`,async({page})=>{
+  await openEdition(page,edition);
+  await page.evaluate(f=>{if(f==='storage blocked')IDBFactory.prototype.open=()=>{throw new DOMException('denied','SecurityError');};else IDBObjectStore.prototype.put=()=>{throw new DOMException('full','QuotaExceededError');};},failure);
+  const text=Buffer.from('synthetic text');const files=[...['a','b','c'].map(n=>({name:n+'.png',mimeType:'image/png',buffer:png})),{name:'two.pdf',mimeType:'application/pdf',buffer:pdf},{name:'t.txt',mimeType:'text/plain',buffer:text},{name:'t.csv',mimeType:'text/csv',buffer:Buffer.from('a,b\n1,2')},...['sample.docx','sample.xlsx'].map(n=>({name:n,mimeType:'',buffer:fs.readFileSync('tests/fixtures/'+n)}))];
+  await page.locator('#fileInput').setInputFiles(files);await expect(page.locator('#toastMessage')).toContainText('9 item(s) are in memory only');await expect(page.locator('#toastMessage')).not.toContainText('IndexedDB');await expect(page.locator('#toastMessage')).not.toContainText('failed');
+  expect(await page.evaluate(()=>fileQueue.length)).toBe(9);await expect(page.locator('#loadingModal')).toBeHidden();
+  await page.evaluate(()=>startBatchOCR());expect(await page.evaluate(()=>fileQueue.map(f=>f.status))).toEqual(Array(9).fill('completed'));
+  await page.evaluate(async()=>{await runPbgcPiiScan();for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,'retain');});expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
+ });
+ test(`${edition}: an earlier message does not hide a later long message`,async({page})=>{
+  await openEdition(page,edition);await page.evaluate(()=>{showToast('short');setTimeout(()=>showToast('w '.repeat(60)),1500);});await page.waitForTimeout(4200);
+  expect(await page.locator('#toast').evaluate(e=>e.classList.contains('opacity-0'))).toBe(false);
+ });
 }

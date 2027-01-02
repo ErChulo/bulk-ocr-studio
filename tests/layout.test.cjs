@@ -101,6 +101,59 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
   const pg=(n,extra={})=>({id:'p'+n,name:`s.pdf (p. ${n})`,path:'a/s.pdf',sourceFilename:'s.pdf',pageNumber:n,status:'completed',text:'t'+n,size:9,sourceId:'S',sourcePageCount:5,extractionMethod:'pdf_ocr',...extra});
   c.fileQueue=[pg(3),pg(1),pg(2,{status:'error'}),pg(1,{id:'q',path:'b/s.pdf',sourceId:'T',sourcePageCount:1}),{id:'i',name:'i.txt',status:'completed',text:'x'},{id:'j',name:'i.txt',status:'completed',text:'y'}];
   const docs=js(c.buildExportDocuments());assert.deepEqual(docs.map(d=>[d.id,d.name,d.pageNumber,d.extractedText,d.pages.map(p=>p.itemId),d.sourcePageCount,d.pagesNotExported]),
-   [['S','s.pdf',null,'t1\n\nt3',['p1','p3'],5,[2,4,5]],['T','s.pdf',1,'t1',['q'],1,[]],['i','i.txt',null,'x',['i'],1,[]],['j','i.txt',null,'y',['j'],1,[]]]);
+   [['S','s.pdf',null,'t1\n\n[page break]\n\nt3',['p1','p3'],5,[2,4,5]],['T','s.pdf',1,'t1',['q'],1,[]],['i','i.txt',null,'x',['i'],1,[]],['j','i.txt',null,'y',['j'],1,[]]]);
+ });
+ // Audit findings M1 to M4.
+ const detect=text=>vm.runInContext('(t)=>pbgcPatterns.flatMap(d=>[...t.matchAll(new RegExp(d.pattern,d.flags))].map(m=>m[0]))',c)(text);
+ const pdfPages=texts=>texts.map((text,i)=>({id:'p'+i,name:`s.pdf (p. ${i+1})`,path:'s.pdf',sourceFilename:'s.pdf',pageNumber:i+1,status:'completed',text,size:1,sourceId:'S',sourcePageCount:texts.length}));
+ t('M1: joined pages show no PII pattern that the pages do not show; divided values are reported',()=>{
+  for(const [a,b] of [['text Date of birth:','04/12/1951 more'],['Bank account:','123456789012'],['Participant','48213'],['call 212','555 0187 now'],['SSN 219-09','9999'],['219','09 9999'],['x','y']]){
+   assert.deepEqual(js([...detect(a),...detect(b)]),[],a);c.fileQueue=pdfPages([a,b]);const [d]=js(c.buildExportDocuments());
+   assert.deepEqual(js(detect(d.extractedText)),[],d.extractedText);assert(d.extractedText.startsWith(a)&&d.extractedText.endsWith(b));
+   const found=js(c.dividedPiiFindings(1));assert.equal(found.length>0,a!=='x',a);
+   for(const f of found){assert.equal(f.severity,'high');assert.equal(f.status,'pending');assert.equal(f.action,'redact');assert.equal(f.file,'s.pdf (p. 1) + (p. 2)');assert.deepEqual(f.parts.map(p=>p.fileId),['p0','p1']);f.parts.forEach((p,i)=>assert.equal([a,b][i].slice(p.range.start,p.range.end),p.match));}
+   if(found.length){const out=[a,b].map((text,i)=>c.redactReviewedText(text,found.map(f=>({...f.parts[i],status:'resolved'}))));c.fileQueue=pdfPages(out);assert.deepEqual(js(c.dividedPiiFindings(1)),[],String(out));assert(out.every(x=>x.includes('[REDACTED_')));}
+  }
+  c.fileQueue=pdfPages(['SSN 219-09-9999','SSN 219-09-9999']);assert.deepEqual(js(c.dividedPiiFindings(1)),[]);
+  c.fileQueue=pdfPages(['Date of birth:','','04/12/1951']);const ids=js(c.dividedPiiFindings(1)).map(f=>f.id);assert.equal(ids.length,1);assert.deepEqual(js(c.dividedPiiFindings(2)).map(f=>f.id),ids,'stable IDs');
+  const long='y '.repeat(500);c.fileQueue=pdfPages([long+'call 212','555 0187 '+long]);const [f]=js(c.dividedPiiFindings(1));assert.equal(f.parts[0].range.start,long.length+5);assert.equal(c.redactReviewedText('9 9 9',[{match:'9',range:{start:2,end:3},type:'X',action:'redact',status:'resolved'}]),'9 [REDACTED_X] 9');
+  assert.throws(()=>c.redactReviewedText('abc',[{match:'x',range:{start:0,end:1},type:'X',action:'redact',status:'resolved'}]),/stale/);
+ });
+ t('M2: after an edit, no line, cell or cleaned text shows a value that the scan of the text does not show',()=>{
+  const d=ocr(['SSN 219-09-9999','5 items here']);const layout=js(c.layoutFromOcr(d.blocks,d.text));
+  for(const put of ['','x','7']){const text=d.text.replace('\n',put);const p=page(text,js(c.moveLayout(layout,[c.textEdit(d.text,text)],text)));assert.deepEqual(raw(p),[text]);assert.equal(lines(p)[0].edited,true);}
+  let seed=11;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
+  for(let round=0;round<1500;round++){
+   const d=ocr(['SSN 219-09-9999','5 items 212-555-0187',...table.map((r,i)=>i?[r[0],['219-09-9999',300,420],r[2]]:r),'7 end a@b.com']);let text=d.text,layout=js(c.layoutFromOcr(d.blocks,d.text));
+   for(let k=0;k<3;k++){const spaces=[...text.matchAll(/\s/g)].map(m=>m.index);const a=spaces[rnd(spaces.length)];const next=text.slice(0,a)+['','5','x','-'][rnd(4)]+text.slice(a+1);layout=js(c.moveLayout(layout,[c.textEdit(text,next)],next));text=next;}
+   const known=new Set(js(detect(text)));const p=page(text,layout);
+   for(const s of [...raw(p),...p.blocks.flatMap(b=>(rows(b)||[]).flat()),...p.blocks.flatMap(b=>b.paragraphs.map(x=>x.cleanedText||''))])for(const v of js(detect(s)))assert([...known].some(k=>k.includes(v)),JSON.stringify([text,s,v]));
+  }
+ });
+ t('M3: cleaned text does not restore a redacted value that is divided elsewhere',()=>{
+  const p=page('Home [REDACTED_PHONE]\n\nWork 212\n555\n0187');const all=JSON.stringify(p);assert(!all.includes('212 555 0187'));assert.equal(p.blocks[0].paragraphs[0].cleanedText,'Home [REDACTED_PHONE]');
+ });
+ t('C1, C3: cleaning does not change white space between digits, thus it cannot restore a redacted form',()=>{
+  const sheet='--- EXCEL SPREADSHEET: f.xlsx ---\n\n[Sheet: A]\n[REDACTED_PHONE]\nx\n212\n\n555-0187';const p=page(sheet,{kind:'spreadsheet',sheets:[sheet.indexOf('[Sheet')]});assert(!JSON.stringify(p).includes('212\\n555-0187'));
+  const q=page('[REDACTED_SSN] and  219  09 99994111 end');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'[REDACTED_SSN] and 219  09 99994111 end');
+  assert.equal(page('in\tthe  year 2001\nand\u00a0more').blocks[0].paragraphs[0].cleanedText,'in the year 2001 and more');
+ });
+ t('C4: a line does not show a value that the scan of the page did not report',()=>{
+  const text='card 4111 1111 4111 1111 12345678 end of the line';const cut=text.indexOf('4111 1111 12');const line=(start,end)=>({start,end,confidence:null,bbox:null,block:0,paragraph:0,edited:false});
+  const p=page(text,{kind:'pdf_text',lines:[line(0,cut-1),line(cut,text.length)]});assert.deepEqual(raw(p),[text]);assert.equal(p.structureSource,'text');
+ });
+ t('a complete value next to a page break is not reported again as a divided value',()=>{
+  c.fileQueue=pdfPages(['text page 1','212 555 0187 call']);assert.deepEqual(js(c.dividedPiiFindings(1)),[]);
+  c.fileQueue=pdfPages(['212 555 0187 call 212','555 0187']);assert.equal(js(c.dividedPiiFindings(1)).length,1);
+ });
+ t('M4: an edit never puts data under the wrong sheet',()=>{
+  const text='--- EXCEL SPREADSHEET: f.xlsx ---\n\n[Sheet: A]\na,b\n1,2\n\n\n[Sheet: B]\nc,d\n3,4';const layout={kind:'spreadsheet',sheets:[text.indexOf('[Sheet: A'),text.indexOf('[Sheet: B')]};
+  const edit=(from,to,l=layout)=>{const x=js(c.moveLayout(l,[c.textEdit(from,to)],to));return [x,page(to,x).blocks.filter(b=>b.type==='sheet').map(b=>[b.name,rows(b)])];};
+  const good=[['A',[['a','b'],['1','2']]],['B',[['c','d'],['3','4']]]];
+  for(const to of [text.replace('[Sheet: B','\n[Sheet: B'),text.replace('[Sheet: A','\n\n[Sheet: A')])assert.deepEqual(edit(text,to)[1],good);
+  assert.deepEqual(edit(text,text.replace('3,4','3,5'))[1][1],['B',[['c','d'],['3','5']]]);
+  for(const to of [text.replace('[Sheet: B]\n',''),text.replace('\n\n\n[Sheet: B',' [Sheet: B'),text.replace('[Sheet: B','Sheet: B')]){const [l,sheets]=edit(text,to);assert.equal(l,null);assert.deepEqual(sheets,[]);}
+  const crlf=text.replace('1,2','"1\r\nx",2').replace('3,4','"3\r\ny",4');const l2={kind:'spreadsheet',sheets:[crlf.indexOf('[Sheet: A'),crlf.indexOf('[Sheet: B')]};
+  const lf=crlf.replace(/\r\n/g,'\n')+'!';const moved=js(c.editLayout(l2,crlf,lf));assert.deepEqual(page(lf,moved).blocks.filter(b=>b.type==='sheet').map(b=>[b.name,rows(b)[1]]),[['A',['1\nx','2']],['B',['3\ny','4!']]]);
  });
 }

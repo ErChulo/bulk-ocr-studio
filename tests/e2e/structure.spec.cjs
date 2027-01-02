@@ -31,7 +31,7 @@ for(const edition of editions){
   const {jsonc}=await exports(page);const docs=Object.fromEntries(jsonc.documents.map(d=>[d.name,d]));expect(Object.keys(docs).sort()).toEqual([...names].sort());
   const source={'two-page.pdf':'pdf_text','table.csv':'csv','sample.xls':'spreadsheet','sample.xlsx':'spreadsheet','sample.xlsm':'spreadsheet'};
   for(const [name,d] of Object.entries(docs)){
-   expect(d.extractedText,name).toBe(queue.filter(f=>f.source===name).map(f=>f.text).join('\n\n'));
+   expect(d.extractedText,name).toBe(queue.filter(f=>f.source===name).map(f=>f.text).join('\n\n[page break]\n\n'));
    const want=source[name]||(/image|scanned/.test(name)?'ocr':'text');for(const p of d.pages)expect(p.structureSource,name).toBe(want);
    for(const l of lines(d)){expect(d.extractedText).toContain(l.rawText);expect(l.confidence===null,name).toBe(want!=='ocr');}
   }
@@ -53,6 +53,7 @@ for(const edition of editions){
   expect((await exports(page)).jsonc.documents[0]).toEqual(first);
   await page.evaluate(async()=>{for(const f of [...pbgcPiiFindings])await updateFindingAction(f.id,'redact');await applyRedactionsToQueue();await applyRedactionsToQueue();});
   await scan(page);await retain(page);
+   for(const [fn,ext] of [['exportPiiComplianceReportJson','json'],['exportPiiComplianceReportCsv','csv']]){const d=page.waitForEvent('download');await page.evaluate(f=>window[f](),fn);expect((await d).suggestedFilename()).toMatch(new RegExp(`^pii-review-report-.*\\.${ext}$`));}
   const check=async()=>{const {jsonc,bytes}=await exports(page);expect(bytes).not.toContain('219-09-9999');const d=jsonc.documents[0];
    expect(d.pages[0].blocks[1].rows[1].cells).toEqual(['Alpha','1999','1,234.56']);const l=lines(d);expect(l[1]).toMatchObject({rawText:'ment for SSN: [REDACTED_SSN] in the plan.',edited:true,confidence:null});expect(l[0]).toMatchObject({edited:false});};
   await check();await page.reload({waitUntil:'load'});await expect.poll(()=>page.evaluate(()=>fileQueue.length)).toBe(1);await scan(page);await check();
@@ -63,6 +64,23 @@ for(const edition of editions){
   await area.fill(text.replace('987.00','988.00').replace(/SSN: [\d-]+/,'the value')+'\nadded line');await scan(page);
   const d=(await exports(page)).jsonc.documents[0];expect(lines(d).at(-1)).toMatchObject({rawText:'added line',edited:true,confidence:null});
   expect(d.extractedText).toContain('988.00');expect(lines(d)[0].confidence).toBeGreaterThan(75);
+ });
+ test(`${edition}: a value divided between two PDF pages blocks every export until it is redacted or reviewed`,async({page})=>{
+  await openEdition(page,edition);
+  const load=()=>page.evaluate(async()=>{await clearDb();fileQueue=['Native text. Date of birth:','04/12/1951 and more'].map((text,i)=>({id:'p'+i,name:`s.pdf (p. ${i+1})`,path:'s.pdf',sourceFilename:'s.pdf',sourceId:'S',pageNumber:i+1,sourcePageCount:2,type:'application/pdf',size:1,status:'completed',progress:1,previewUrl:'',text,lowConfidenceWords:[],layout:null}));for(const f of fileQueue)await db.pages.put({...f});updateExportButtonsState();async function clearDb(){await db.pages.clear();}});
+  const blocked=async()=>{await page.evaluate(()=>{window.urls=0;const real=URL.createObjectURL;URL.createObjectURL=b=>{window.urls++;return real.call(URL,b);};exportAllAsSingleTxt();exportAsJson();exportAsJsonc();exportAsJsonl();openJsoncPreviewModal();URL.createObjectURL=real;});
+   expect(await page.evaluate(()=>window.urls)).toBe(0);expect(await page.locator('#jsoncPreviewArea').inputValue()).toBe('');await expect(page.locator('#toastMessage')).toContainText('1 critical/high PII finding(s) await review');};
+  await load();await scan(page);await blocked();
+  await page.evaluate(()=>openPbgcPiiModal());const row=page.locator('#pbgcPiiFindingsTableBody tr');await expect(row).toHaveCount(1);await expect(row).toContainText('s.pdf (p. 1) + (p. 2)');await expect(row).toContainText('DOB');await expect(row).not.toContainText('04/12');
+  await page.evaluate(()=>piiBulkResolve());await page.evaluate(async()=>{await applyRedactionsToQueue();await applyRedactionsToQueue();});
+  const want=['Native text. [REDACTED_DOB]','[REDACTED_DOB] and more'];expect(await page.evaluate(()=>fileQueue.map(f=>f.text))).toEqual(want);expect(await page.evaluate(async()=>(await db.pages.toArray()).map(f=>f.text))).toEqual(want);
+  await scan(page);const {jsonc,bytes}=await exports(page);expect(jsonc.documents[0].extractedText).toBe(want.join('\n\n[page break]\n\n'));expect(bytes).not.toContain('1951');
+  await load();await scan(page);await blocked();await retain(page);expect((await exports(page)).jsonc.documents[0].pages).toHaveLength(2);
+  await scan(page);expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
+ });
+ test(`${edition}: a JSONC comment does not change a file name into an SSN`,async({page})=>{
+  await openEdition(page,edition);await page.evaluate(async()=>{for(const b of ['\u2028','\n','\r'])await processIncomingFiles([new File(['text'],`219${b}09${b}9999.txt`)]);});await scan(page);await retain(page);
+  const {jsonc,bytes}=await exports(page);expect(jsonc.documents).toHaveLength(3);expect(bytes).not.toContain('219 09 9999');
  });
  test(`${edition}: 500 pages with 50 lines each`,async({page},info)=>{
   await openEdition(page,edition);const cdp=await page.context().newCDPSession(page);
