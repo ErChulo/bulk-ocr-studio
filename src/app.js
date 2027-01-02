@@ -110,7 +110,7 @@
                 async update(id, changes) {
                     try {
                         const db = await openNativeDB();
-                        return new Promise((resolve, reject) => {
+                        return await new Promise((resolve, reject) => {
                             const tx = db.transaction(STORE_NAME, 'readwrite');
                             const store = tx.objectStore(STORE_NAME);
                             const getReq = store.get(id);
@@ -127,7 +127,10 @@
                             };
                             getReq.onerror = () => reject(getReq.error);
                         });
-                    } catch(e) {}
+                    } catch (error) {
+                        console.warn('Change not stored:', error);
+                        showToast('Warning: the change was not stored. It is in memory only', 'alert-circle');
+                    }
                 },
                 async clear() {
                     try {
@@ -194,6 +197,39 @@
             }
         };
 
+        function itemFromRecord(p) {
+            const blob = (p.blob && p.blob instanceof Blob) ? p.blob : null;
+            const status = p.status || 'pending';
+            // Older versions accepted PDF text without a check of the other page content.
+            const unchecked = status === 'completed' && p.pageNumber && !p.pageChecked && p.extractionMethod !== 'pdf_ocr';
+            return {
+                id: p.id,
+                file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
+                name: p.name,
+                path: p.path || p.name,
+                sourceId: p.sourceId || null,
+                sourcePageCount: p.sourcePageCount || null,
+                layout: p.layout || null,
+                nativeBoxes: p.nativeBoxes || null,
+                lastModified: p.lastModified ?? null,
+                sourceFilename: p.sourceFilename || p.name,
+                pageNumber: p.pageNumber || null,
+                extractionMethod: p.extractionMethod || null,
+                sourceCoordinates: p.sourceCoordinates || null,
+                size: p.size,
+                type: p.type,
+                isOcrNeeded: status !== 'completed',
+                status,
+                progress: status === 'completed' ? 1 : 0,
+                text: p.text || '',
+                lowConfidenceWords: p.lowConfidenceWords || [],
+                review: p.review || (unchecked ? { reasons: ['older_version'], reviewedAt: null } : null),
+                pageChecked: Boolean(p.pageChecked),
+                error: p.error ?? null,
+                previewUrl: blob ? URL.createObjectURL(blob) : ''
+            };
+        }
+
         // Auto-load DB startup
 
         // Auto-load saved batch from IndexedDB on startup
@@ -201,30 +237,7 @@
             try {
                 const savedPages = await db.pages.toArray();
                 if (savedPages && savedPages.length > 0) {
-                    fileQueue = savedPages.map(p => {
-                        const blob = (p.blob && p.blob instanceof Blob) ? p.blob : null;
-                        return {
-                            id: p.id,
-                            file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
-                            name: p.name,
-                            path: p.path || p.name,
-                            sourceId: p.sourceId || null,
-                            sourcePageCount: p.sourcePageCount || null,
-                            layout: p.layout || null,
-                            lastModified: p.lastModified ?? null,
-                            sourceFilename: p.sourceFilename || p.name,
-                            pageNumber: p.pageNumber || null,
-                            extractionMethod: p.extractionMethod || null,
-                            size: p.size,
-                            type: p.type,
-                            isOcrNeeded: p.status !== 'completed',
-                            status: p.status || 'completed',
-                            progress: p.status === 'completed' ? 1 : 0,
-                            text: p.text || '',
-                            lowConfidenceWords: p.lowConfidenceWords || [],
-                            error: p.error ?? null,
-                            previewUrl: blob ? URL.createObjectURL(blob) : ''
-                        }});
+                    fileQueue = savedPages.map(itemFromRecord);
                     updateQueueUI();
                     renderResultsGrid();
                     updateDbCountBadge();
@@ -242,6 +255,8 @@
 // @@include:layout.js
 
 // @@include:pii-engine.js
+
+// @@include:completeness.js
 
         // State management
         let fileQueue = [];
@@ -474,15 +489,20 @@
                                 const textContent = await page.getTextContent();
                                 const nativeItems = (textContent.items || []).filter(x => typeof x.str === 'string' && x.str.trim());
                                 const nativeText = nativeItems.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim();
-                                const hasUsableNativeText = nativeText.length >= 30 && /[A-Za-z0-9]{3}/.test(nativeText);
                                 const viewport = page.getViewport({ scale: 2.0 });
-                                const layout = hasUsableNativeText ? layoutFromPdfItems(nativeItems, viewport, nativeText) : null;
                                 const canvas = document.createElement('canvas');
                                 const context = canvas.getContext('2d');
                                 canvas.width = viewport.width;
                                 canvas.height = viewport.height;
 
                                 await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+                                // The text is complete only if it covers the visible content and agrees with it.
+                                const layout = nativeText ? layoutFromPdfItems(nativeItems, viewport, nativeText) : null;
+                                const nativeBoxes = nativeText ? pdfTextBoxes(nativeItems, viewport, nativeText) || [] : null;
+                                const complete = Boolean(nativeText) && !/[\uFFFD\uE000-\uF8FF\u0000-\u0008]/.test(nativeText) &&
+                                    visibleContent(context.getImageData(0, 0, canvas.width, canvas.height), nativeBoxes).length === 0 &&
+                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, (page.view[2] - page.view[0]) * (page.view[3] - page.view[1]));
 
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
@@ -498,14 +518,17 @@
                                     pageNumber: pageNum,
                                     sourcePageCount: pdfDoc.numPages,
                                     layout,
-                                    extractionMethod: hasUsableNativeText ? 'native_pdf_text' : 'pdf_ocr',
+                                    nativeBoxes,
+                                    extractionMethod: complete ? 'native_pdf_text' : nativeText ? 'hybrid' : 'pdf_ocr',
                                     sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
                                     size: file.size,
                                     type: file.type || 'application/pdf',
-                                    isOcrNeeded: !hasUsableNativeText,
-                                    status: hasUsableNativeText ? 'completed' : 'pending',
-                                    progress: hasUsableNativeText ? 1 : 0,
-                                    text: hasUsableNativeText ? nativeText : '',
+                                    isOcrNeeded: !complete,
+                                    pageChecked: true,
+                                    review: null,
+                                    status: complete ? 'completed' : 'pending',
+                                    progress: complete ? 1 : 0,
+                                    text: nativeText,
                                     lowConfidenceWords: [],
                                     error: null,
                                     previewUrl
@@ -522,6 +545,8 @@
                                     pageNumber: itemData.pageNumber,
                                     sourcePageCount: itemData.sourcePageCount,
                                     layout,
+                                    nativeBoxes,
+                                    pageChecked: true,
                                     extractionMethod: itemData.extractionMethod,
                                     sourceCoordinates: itemData.sourceCoordinates,
                                     status: itemData.status,
@@ -787,32 +812,10 @@
                     return;
                 }
 
-                fileQueue = savedPages.map(p => {
-                    const blob = (p.blob && p.blob instanceof Blob) ? p.blob : null;
-                    const previewUrl = blob ? URL.createObjectURL(blob) : '';
-                    return {
-                        id: p.id,
-                        file: blob || new File([''], p.name, { type: p.type || 'text/plain' }),
-                        name: p.name,
-                        path: p.path || p.name,
-                        sourceId: p.sourceId || null,
-                        sourcePageCount: p.sourcePageCount || null,
-                        layout: p.layout || null,
-                        lastModified: p.lastModified ?? null,
-                        sourceFilename: p.sourceFilename || p.name,
-                        pageNumber: p.pageNumber || null,
-                        extractionMethod: p.extractionMethod || null,
-                        sourceCoordinates: p.sourceCoordinates || null,
-                        size: p.size,
-                        type: p.type,
-                        isOcrNeeded: p.status !== 'completed',
-                        status: p.status || 'pending',
-                        progress: p.status === 'completed' ? 1 : 0,
-                        text: p.text || '',
-                        lowConfidenceWords: p.lowConfidenceWords || [],
-                        error: p.error ?? null,
-previewUrl
-                    }});
+                // Items that could not be stored are in memory only. Keep them.
+                const stored = new Set(savedPages.map(p => p.id));
+                const memoryOnly = fileQueue.filter(f => !stored.has(f.id));
+                fileQueue = [...savedPages.map(itemFromRecord), ...memoryOnly];
                 updateQueueUI();
                 renderResultsGrid();
                 updateExportButtonsState();
@@ -927,6 +930,7 @@ previewUrl
                 let statusBadge = '';
                 if (item.status === 'pending') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium text-slate-400 bg-slate-800/80">Pending</span>';
                 else if (item.status === 'processing') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 animate-pulse">OCR ' + Math.round(item.progress * 100) + '%</span>';
+                else if (needsReview(item)) statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30">Needs review</span>';
                 else if (item.status === 'completed') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">Done</span>';
                 else if (item.status === 'error') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold text-red-400 bg-red-500/10 border border-red-500/20">Error</span>';
 
@@ -1052,52 +1056,23 @@ previewUrl
                     document.getElementById('currentProcessingLabel').textContent = `Processing (${i+1}/${fileQueue.length}): ${item.name}`;
 
                     try {
-                        let lowConfList = [];
-                        if (item.isOcrNeeded && currentWorker) {
-                            const ret = await currentWorker.recognize(item.file);
-                            item.text = ret && ret.data && ret.data.text ? ret.data.text.trim() : '';
-                            
-                            item.layout = ret && ret.data ? layoutFromOcr(ret.data.blocks, item.text) : null;
-                            if (ret && ret.data && ret.data.words) {
-                                // Words are in text order, thus their positions are exact.
-                                let cursor = 0;
-                                lowConfList = ret.data.words
-                                    .filter(w => w.text && w.text.trim().length > 0)
-                                    .map(w => {
-                                        const text = w.text.trim();
-                                        const at = nextInText(item.text, text, cursor);
-                                        const certain = at !== -1;
-                                        if (certain) cursor = at + text.length;
-                                        return { text, confidence: w.confidence, bbox: w.bbox, start: certain ? at : null };
-                                    })
-                                    .filter(w => w.confidence < LOW_CONFIDENCE)
-                                    .map(w => ({ ...w, confidence: Math.round(w.confidence) }));
-                            }
-                        }
-                        item.lowConfidenceWords = lowConfList;
+                        if (item.isOcrNeeded && currentWorker) Object.assign(item, await readPage(currentWorker, item, false), { pageChecked: true });
                         item.status = 'completed';
                         item.progress = 1;
-
-                        await db.pages.update(item.id, {
-                            status: 'completed',
-                            text: item.text,
-                            layout: item.layout || null,
-                            lowConfidenceWords: item.lowConfidenceWords
-                        });
+                        item.error = null;
+                        await saveExtraction(item);
                     } catch (err) {
                         console.error(`Processing Error on ${item.name}:`, err);
                         item.status = 'error';
                         item.error = err.message || 'Processing Failed';
-                        item.text = '[Extraction Failed: ' + item.error + ']';
+                        // Keep the native text of a PDF page. The page stays incomplete.
+                        if (!item.nativeBoxes) {
+                            item.text = '[Extraction Failed: ' + item.error + ']';
+                            item.layout = null;
+                        }
                         item.lowConfidenceWords = [];
-                        item.layout = null;
-
-                        await db.pages.update(item.id, {
-                            status: 'error',
-                            text: item.text,
-                            layout: null,
-                            lowConfidenceWords: []
-                        });
+                        item.review = { reasons: ['ocr_failed'], reviewedAt: null };
+                        await saveExtraction(item);
                     }
 
                     updateQueueUI();
@@ -1136,7 +1111,9 @@ previewUrl
                 document.getElementById('exportJsoncBtn').removeAttribute('disabled');
                 document.getElementById('exportJsonlBtn').removeAttribute('disabled');
                 document.getElementById('previewJsoncModalBtn').removeAttribute('disabled');
-                showToast(`Batch processing completed! ${completedCount} items processed successfully.`, 'check-circle');
+                const reviews = fileQueue.filter(needsReview).length;
+                showToast(`Batch processing completed! ${completedCount} items processed successfully.` +
+                    (reviews ? ` ${reviews} page(s) can be incomplete and need your review before export.` : ''), reviews ? 'alert-circle' : 'check-circle');
             }
             refreshPiiBadge();
         }
@@ -1306,6 +1283,7 @@ previewUrl
                 let statusBadge = '';
                 if (item.status === 'pending') statusBadge = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-400 bg-slate-800">Pending</span>';
                 else if (item.status === 'processing') statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 animate-pulse">Processing ${Math.round((item.progress || 0) * 100)}%</span>`;
+                else if (needsReview(item)) statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30">Needs review</span>';
                 else if (item.status === 'completed') statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">Completed</span>';
                 else if (item.status === 'error') statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-red-400 bg-red-500/10 border border-red-500/30">Error</span>';
 
@@ -1427,6 +1405,7 @@ previewUrl
                 svgIcon = `<svg class="w-10 h-10 text-amber-400 drop-shadow-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
             }
 
+            renderPageReview(item);
             const reviewTrigger = document.getElementById('inspectorReviewTrigger');
             const reviewBtnText = document.getElementById('inspectorReviewBtnText');
             if (item.lowConfidenceWords && item.lowConfidenceWords.length > 0) {
@@ -1559,9 +1538,10 @@ previewUrl
                         moveLowConfWords(item.lowConfidenceWords, item.text, edit);
                         item.text = item.text.slice(0, at) + corrected + item.text.slice(edit.oldEnd);
                         item.layout = moveLayout(item.layout, [edit], item.text);
+                        cancelReview(item);
                     }
                     if (activeInspectorId === item.id) inspectFile(item.id);
-                    db.pages.update(item.id, { text: item.text, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
+                    db.pages.update(item.id, { review: item.review || null, text: item.text, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                     updateTokenEstimate();
                 }
             }
@@ -1598,7 +1578,9 @@ previewUrl
                 moveLowConfWords(item.lowConfidenceWords, item.text || '', edit);
                 item.layout = editLayout(item.layout, item.text || '', newText);
                 item.text = newText;
-                await db.pages.update(item.id, { text: newText, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
+                cancelReview(item);
+                renderPageReview(item);
+                await db.pages.update(item.id, { review: item.review || null, text: newText, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                 renderResultsGrid();
                 updateTokenEstimate();
             }
@@ -1752,7 +1734,8 @@ previewUrl
                 status: f.status,
                 text: f.text || '',
                 lowConfidenceWordsCount: (f.lowConfidenceWords || []).length,
-                error: f.error || null
+                error: f.error || null,
+                review: f.review || null
             }));
 
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });

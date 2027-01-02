@@ -590,6 +590,8 @@
         }
 
         function piiExportBlocked() {
+            // A page that can be incomplete needs the review of that page. The PII acknowledgment does not replace it.
+            if ((fileQueue || []).some(f => f.review && !f.review.reviewedAt)) return true;
             if (!piiScanIsCurrent()) return true;
             const redactionPending = pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved');
             return redactionPending || (getPiiUnresolved().length > 0 && !piiExportOverride);
@@ -669,7 +671,8 @@
                                 }
                                 if (--remaining === 0) {
                                     records.forEach(row => store.put(row));
-                                    tx.objectStore(META_STORE).put({}, 'piiReviewMap');
+                                    // No stored record: all items are in memory only. A full storage must not stop the redaction.
+                                    if (records.length) tx.objectStore(META_STORE).put({}, 'piiReviewMap');
                                 }
                             } catch (error) { abort(error); }
                         };
@@ -684,7 +687,10 @@
         // PBGC IM 10-03 gate: critical/high PII must be resolved (or explicitly acknowledged) before plaintext corpus leaves the workspace.
         function piiExportGuard() {
             if (piiExportBlocked()) {
-                const reason = !piiScanIsCurrent()
+                const pages = (fileQueue || []).filter(f => f.review && !f.review.reviewedAt);
+                const reason = pages.length
+                    ? pages.length + ' page(s) can be incomplete. Open and review: ' + pages[0].name + (pages.length > 1 ? ', …' : '')
+                    : !piiScanIsCurrent()
                     ? 'Run a successful PII scan for the current corpus before export.'
                     : pbgcPiiFindings.some(f => (f.action === 'redact' || f.action === 'erase') && f.status === 'resolved')
                         ? 'Apply the selected redactions, then run the scan again.'

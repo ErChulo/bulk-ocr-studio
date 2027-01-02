@@ -17,11 +17,14 @@ test('outside the library fragments and the edition name, both editions are equa
  });
  assert.equal(common[0],common[1]);
 });
-test('library fragments hold paths only, no application logic',()=>{
+test('library fragments hold library loading only, no application logic',()=>{
  for(const edition of Object.keys(files)){
   for(const line of read(`src/editions/${edition}/libs.html`).trimEnd().split('\n'))assert.match(line,/^ {4}(<!-- .* -->|<script src="[^"]+"><\/script>)$/);
   assert.match(read(`src/editions/${edition}/pdf-worker.js`),/^ *pdfjsLib\.GlobalWorkerOptions\.workerSrc = '[^']+';\n$/);
-  assert.doesNotMatch(read(`src/editions/${edition}/tesseract-paths.js`),/\b(if|for|while|function|lstmOnly|gzip|cachePath|logger)\b/);
+  // The offline edition needs code to load the engine from disk. It must not read or change the application state.
+  const loader=read(`src/editions/${edition}/tesseract-paths.js`);assert.match(loader,/^ {8}async function tesseractPaths\(lang\) \{$/m);
+  assert.doesNotMatch(loader,/\b(fileQueue|item|currentWorker|recognize|createWorker|lstmOnly|gzip|cachePath|logger|db|showToast)\b|\bpii/);
+  if(edition==='cdn')assert.doesNotMatch(loader,/\b(if|for|while|await|new)\b/);
  }
  const order=e=>[...read(`src/editions/${e}/libs.html`).matchAll(/src="([^"]+)"/g)].map(m=>e==='cdn'?assets[m[1]]:m[1].replace('./vendor/',''));
  assert.deepEqual(order('cdn'),order('offline'),'same libraries in the same order');
@@ -42,7 +45,7 @@ test('CDN libraries are pinned to the exact vendored versions',()=>{
  }
 });
 test('the language menu offers only the bundled models, in both editions',()=>{
- const models=fs.readdirSync(`${vendor}/langs`).map(f=>f.split('.')[0]).sort();
+ const models=fs.readdirSync(`${vendor}/ocr`).filter(f=>!f.startsWith('tesseract-core')).map(f=>f.split('.')[0]).sort();assert.equal(models.length,2);
  for(const [edition,text] of Object.entries(html)){
   const menu=text.match(/<select id="ocrLang"[\s\S]*?<\/select>/)[0];
   assert.deepEqual([...menu.matchAll(/value="([^"]+)"/g)].map(m=>m[1]).sort(),models,edition);
