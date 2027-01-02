@@ -24,10 +24,11 @@ For the release status, see `RELEASE_GATE.md`.
 - Remove `scripts/sync_pii.py`. `scripts/build_editions.py` replaces it.
 - PII window: replace "Compliant with PBGC IM…" by "Designed with reference to PBGC IM…". The application claims no compliance and no approval. The PII report files are now `pii-review-report-…`, not `pii-compliance-report-…`; their contents are unchanged.
 - Corrections after the independent audit of the structure export:
-  - Joined PDF pages do not form a new PII value. A message names pages where a value can be divided.
+  - **Export gate (owner decision):** a PII value that a page break divides between two pages is now a finding with severity high. It blocks all exports until it is redacted or reviewed. Redaction removes both parts.
   - After an edit that joins two lines, the export also joins them. Before, a line could show a value that the scan did not see.
   - Cleaned text and table cells are omitted if they show a PII value in a form that the raw text does not have.
   - An edit of spreadsheet text does not put data under the wrong sheet. If a sheet title is lost, the export uses plain text blocks.
+  - File intake continues in memory if browser storage is blocked or full, with a warning. Before, the intake stopped with no message, and files were lost.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 

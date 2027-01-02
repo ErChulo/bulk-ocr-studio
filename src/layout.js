@@ -377,28 +377,6 @@
             return tidy(lines.join('\n').replace(/(\p{L})[-\u00ad][ \t]*\n\s*(?=\p{Ll})/gu, '$1'));
         }
 
-        // PII matches in a text: [{ value, start, end }]
-        function piiMatches(text) {
-            return pbgcPatterns.flatMap(det => [...text.matchAll(new RegExp(det.pattern, det.flags))]
-                .map(m => ({ value: m[0], start: m.index, end: m.index + m[0].length })));
-        }
-
-        // Places where a PII value can be divided between two pages of a PDF. The scan reads each page separately.
-        function piiAcrossPages() {
-            const places = [];
-            for (const all of documentGroups()) {
-                const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim());
-                for (let i = 1; i < pages.length; i++) {
-                    const before = pages[i - 1].text.trim().slice(-200);
-                    const after = pages[i].text.trim().slice(0, 200);
-                    const divided = ['\n\n', ' '].some(gap => piiMatches(before + gap + after)
-                        .some(m => m.start < before.length && m.end > before.length + gap.length));
-                    if (divided) places.push(`${pages[i].sourceFilename}, pages ${pages[i - 1].pageNumber} and ${pages[i].pageNumber}`);
-                }
-            }
-            return places;
-        }
-
         // Export form of one page. Cleaned text can show PII that the scan of the raw text did not see, for
         // example an e-mail address that a line end divided. Such a paragraph gets no cleaned text. A value with
         // other white space is also new: the user can redact one form of a value and keep the other form.
@@ -458,17 +436,6 @@
 
         // No PII pattern can match across this text. Without it, joined pages could show a value that no scan saw.
         const PAGE_BREAK = '\n\n[page break]\n\n';
-
-        // The pages of one PDF are one document; each other item is a document with one page.
-        function documentGroups() {
-            const groups = new Map();
-            for (const item of fileQueue) {
-                const key = item.pageNumber ? item.sourceId || 'path:' + JSON.stringify([item.path, item.sourceFilename]) : item;
-                if (!groups.has(key)) groups.set(key, []);
-                groups.get(key).push(item);
-            }
-            return [...groups.values()].map(all => all.sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0)));
-        }
 
         function buildExportDocuments() {
             const documents = [];

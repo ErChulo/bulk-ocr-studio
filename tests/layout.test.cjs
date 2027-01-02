@@ -110,10 +110,14 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
   for(const [a,b] of [['text Date of birth:','04/12/1951 more'],['Bank account:','123456789012'],['Participant','48213'],['call 212','555 0187 now'],['SSN 219-09','9999'],['219','09 9999'],['x','y']]){
    assert.deepEqual(js([...detect(a),...detect(b)]),[],a);c.fileQueue=pdfPages([a,b]);const [d]=js(c.buildExportDocuments());
    assert.deepEqual(js(detect(d.extractedText)),[],d.extractedText);assert(d.extractedText.startsWith(a)&&d.extractedText.endsWith(b));
-   assert.deepEqual(js(c.piiAcrossPages()),a==='x'?[]:['s.pdf, pages 1 and 2'],a);
+   const found=js(c.dividedPiiFindings(1));assert.equal(found.length>0,a!=='x',a);
+   for(const f of found){assert.equal(f.severity,'high');assert.equal(f.status,'pending');assert.equal(f.action,'redact');assert.equal(f.file,'s.pdf (p. 1) + (p. 2)');assert.deepEqual(f.parts.map(p=>p.fileId),['p0','p1']);f.parts.forEach((p,i)=>assert.equal([a,b][i].slice(p.range.start,p.range.end),p.match));}
+   if(found.length){const out=[a,b].map((text,i)=>c.redactReviewedText(text,found.map(f=>({...f.parts[i],status:'resolved'}))));c.fileQueue=pdfPages(out);assert.deepEqual(js(c.dividedPiiFindings(1)),[],String(out));assert(out.every(x=>x.includes('[REDACTED_')));}
   }
-  c.fileQueue=pdfPages(['SSN 219-09-9999','SSN 219-09-9999']);assert.deepEqual(js(c.piiAcrossPages()),[]);
-  c.fileQueue=pdfPages(['Date of birth:','','04/12/1951']);assert.deepEqual(js(c.piiAcrossPages()),['s.pdf, pages 1 and 3']);
+  c.fileQueue=pdfPages(['SSN 219-09-9999','SSN 219-09-9999']);assert.deepEqual(js(c.dividedPiiFindings(1)),[]);
+  c.fileQueue=pdfPages(['Date of birth:','','04/12/1951']);const ids=js(c.dividedPiiFindings(1)).map(f=>f.id);assert.equal(ids.length,1);assert.deepEqual(js(c.dividedPiiFindings(2)).map(f=>f.id),ids,'stable IDs');
+  const long='y '.repeat(500);c.fileQueue=pdfPages([long+'call 212','555 0187 '+long]);const [f]=js(c.dividedPiiFindings(1));assert.equal(f.parts[0].range.start,long.length+5);assert.equal(c.redactReviewedText('9 9 9',[{match:'9',range:{start:2,end:3},type:'X',action:'redact',status:'resolved'}]),'9 [REDACTED_X] 9');
+  assert.throws(()=>c.redactReviewedText('abc',[{match:'x',range:{start:0,end:1},type:'X',action:'redact',status:'resolved'}]),/stale/);
  });
  t('M2: after an edit, no line, cell or cleaned text shows a value that the scan of the text does not show',()=>{
   const d=ocr(['SSN 219-09-9999','5 items here']);const layout=js(c.layoutFromOcr(d.blocks,d.text));

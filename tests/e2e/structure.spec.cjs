@@ -65,11 +65,18 @@ for(const edition of editions){
   const d=(await exports(page)).jsonc.documents[0];expect(lines(d).at(-1)).toMatchObject({rawText:'added line',edited:true,confidence:null});
   expect(d.extractedText).toContain('988.00');expect(lines(d)[0].confidence).toBeGreaterThan(75);
  });
- test(`${edition}: a value divided between two PDF pages gives a warning and no joined value`,async({page})=>{
-  await openEdition(page,edition);await page.evaluate(()=>{fileQueue=['Native text. Date of birth:','04/12/1951 and more'].map((text,i)=>({id:'p'+i,name:`s.pdf (p. ${i+1})`,path:'s.pdf',sourceFilename:'s.pdf',sourceId:'S',pageNumber:i+1,sourcePageCount:2,type:'application/pdf',size:1,status:'completed',text,lowConfidenceWords:[],layout:null}));updateExportButtonsState();});
-  await scan(page);expect(await page.evaluate(()=>pbgcPiiFindings.length)).toBe(0);
-  const {jsonc}=await exports(page);expect(jsonc.documents[0].extractedText).toBe('Native text. Date of birth:\n\n[page break]\n\n04/12/1951 and more');
-  await expect(page.locator('#toastMessage')).toContainText('s.pdf, pages 1 and 2');
+ test(`${edition}: a value divided between two PDF pages blocks every export until it is redacted or reviewed`,async({page})=>{
+  await openEdition(page,edition);
+  const load=()=>page.evaluate(async()=>{await clearDb();fileQueue=['Native text. Date of birth:','04/12/1951 and more'].map((text,i)=>({id:'p'+i,name:`s.pdf (p. ${i+1})`,path:'s.pdf',sourceFilename:'s.pdf',sourceId:'S',pageNumber:i+1,sourcePageCount:2,type:'application/pdf',size:1,status:'completed',progress:1,previewUrl:'',text,lowConfidenceWords:[],layout:null}));for(const f of fileQueue)await db.pages.put({...f});updateExportButtonsState();async function clearDb(){await db.pages.clear();}});
+  const blocked=async()=>{await page.evaluate(()=>{window.urls=0;const real=URL.createObjectURL;URL.createObjectURL=b=>{window.urls++;return real.call(URL,b);};exportAllAsSingleTxt();exportAsJson();exportAsJsonc();exportAsJsonl();openJsoncPreviewModal();URL.createObjectURL=real;});
+   expect(await page.evaluate(()=>window.urls)).toBe(0);expect(await page.locator('#jsoncPreviewArea').inputValue()).toBe('');await expect(page.locator('#toastMessage')).toContainText('1 critical/high PII finding(s) await review');};
+  await load();await scan(page);await blocked();
+  await page.evaluate(()=>openPbgcPiiModal());const row=page.locator('#pbgcPiiFindingsTableBody tr');await expect(row).toHaveCount(1);await expect(row).toContainText('s.pdf (p. 1) + (p. 2)');await expect(row).toContainText('DOB');await expect(row).not.toContainText('04/12');
+  await page.evaluate(()=>piiBulkResolve());await page.evaluate(async()=>{await applyRedactionsToQueue();await applyRedactionsToQueue();});
+  const want=['Native text. [REDACTED_DOB]','[REDACTED_DOB] and more'];expect(await page.evaluate(()=>fileQueue.map(f=>f.text))).toEqual(want);expect(await page.evaluate(async()=>(await db.pages.toArray()).map(f=>f.text))).toEqual(want);
+  await scan(page);const {jsonc,bytes}=await exports(page);expect(jsonc.documents[0].extractedText).toBe(want.join('\n\n[page break]\n\n'));expect(bytes).not.toContain('1951');
+  await load();await scan(page);await blocked();await retain(page);expect((await exports(page)).jsonc.documents[0].pages).toHaveLength(2);
+  await scan(page);expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
  });
  test(`${edition}: 500 pages with 50 lines each`,async({page},info)=>{
   await openEdition(page,edition);const cdp=await page.context().newCDPSession(page);

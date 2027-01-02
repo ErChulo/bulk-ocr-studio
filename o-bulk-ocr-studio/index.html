@@ -1331,28 +1331,6 @@
             return tidy(lines.join('\n').replace(/(\p{L})[-\u00ad][ \t]*\n\s*(?=\p{Ll})/gu, '$1'));
         }
 
-        // PII matches in a text: [{ value, start, end }]
-        function piiMatches(text) {
-            return pbgcPatterns.flatMap(det => [...text.matchAll(new RegExp(det.pattern, det.flags))]
-                .map(m => ({ value: m[0], start: m.index, end: m.index + m[0].length })));
-        }
-
-        // Places where a PII value can be divided between two pages of a PDF. The scan reads each page separately.
-        function piiAcrossPages() {
-            const places = [];
-            for (const all of documentGroups()) {
-                const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim());
-                for (let i = 1; i < pages.length; i++) {
-                    const before = pages[i - 1].text.trim().slice(-200);
-                    const after = pages[i].text.trim().slice(0, 200);
-                    const divided = ['\n\n', ' '].some(gap => piiMatches(before + gap + after)
-                        .some(m => m.start < before.length && m.end > before.length + gap.length));
-                    if (divided) places.push(`${pages[i].sourceFilename}, pages ${pages[i - 1].pageNumber} and ${pages[i].pageNumber}`);
-                }
-            }
-            return places;
-        }
-
         // Export form of one page. Cleaned text can show PII that the scan of the raw text did not see, for
         // example an e-mail address that a line end divided. Such a paragraph gets no cleaned text. A value with
         // other white space is also new: the user can redact one form of a value and keep the other form.
@@ -1412,17 +1390,6 @@
 
         // No PII pattern can match across this text. Without it, joined pages could show a value that no scan saw.
         const PAGE_BREAK = '\n\n[page break]\n\n';
-
-        // The pages of one PDF are one document; each other item is a document with one page.
-        function documentGroups() {
-            const groups = new Map();
-            for (const item of fileQueue) {
-                const key = item.pageNumber ? item.sourceId || 'path:' + JSON.stringify([item.path, item.sourceFilename]) : item;
-                if (!groups.has(key)) groups.set(key, []);
-                groups.get(key).push(item);
-            }
-            return [...groups.values()].map(all => all.sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0)));
-        }
 
         function buildExportDocuments() {
             const documents = [];
@@ -1691,9 +1658,72 @@
             return findings;
         }
 
+        // PII matches in a text: [{ type, policy, confidence, value, start, end }]
+        function piiMatches(text) {
+            return pbgcPatterns.flatMap(det => [...text.matchAll(new RegExp(det.pattern, det.flags))]
+                .map(m => ({ type: det.type, policy: det.policy, confidence: det.confidence, value: m[0], start: m.index, end: m.index + m[0].length })));
+        }
+
+        // PII values that a page break of a PDF divides. The detectors read each page separately and do not see them.
+        // Each value is one finding with two parts, and each part is a range in the text of its page. The severity is
+        // always high, thus the export gate blocks until the user redacts or reviews the value.
+        function dividedPiiFindings(scanId) {
+            const findings = new Map();
+            for (const all of documentGroups()) {
+                const pages = all.filter(f => f.status === 'completed' && (f.text || '').trim());
+                for (let i = 1; i < pages.length; i++) {
+                    const [first, second] = [pages[i - 1], pages[i]];
+                    const end = first.text.trimEnd().length;
+                    const from = Math.max(0, end - 200);
+                    const start = second.text.length - second.text.trimStart().length;
+                    const before = first.text.slice(from, end);
+                    const after = second.text.slice(start, start + 200);
+                    for (const gap of ['\n\n', ' ']) {
+                        for (const m of piiMatches(before + gap + after)) {
+                            if (m.start >= before.length || m.end <= before.length + gap.length) continue;
+                            const range1 = { start: from + m.start, end };
+                            const range2 = { start, end: start + m.end - before.length - gap.length };
+                            const id = 'pii_' + piiHash(JSON.stringify([first.id, second.id, 'page break', m.type, m.value.replace(/\s+/g, ' '), range1.start]));
+                            findings.set(id, {
+                                id,
+                                scanId,
+                                fileId: first.id,
+                                file: `${first.name} + (p. ${second.pageNumber})`,
+                                field: 'page break',
+                                type: m.type,
+                                match: m.value,
+                                masked: m.value.length <= 4 ? '****' : '*'.repeat(m.value.length - 4) + m.value.slice(-4),
+                                severity: 'high',
+                                confidence: m.confidence,
+                                policy: `Divided between pages ${first.pageNumber} and ${second.pageNumber}. ${m.policy}`,
+                                action: 'redact',
+                                status: 'pending',
+                                resolvedAt: null,
+                                scannedAt: Date.now(),
+                                parts: [[first, range1], [second, range2]].map(([item, range]) =>
+                                    ({ fileId: item.id, field: 'text', type: m.type, match: item.text.slice(range.start, range.end), range, action: 'redact' }))
+                            });
+                        }
+                    }
+                }
+            }
+            return [...findings.values()];
+        }
+
+        // The pages of one PDF are one document; each other item is a document with one page.
+        function documentGroups() {
+            const groups = new Map();
+            for (const item of fileQueue) {
+                const key = item.pageNumber ? item.sourceId || 'path:' + JSON.stringify([item.path, item.sourceFilename]) : item;
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(item);
+            }
+            return [...groups.values()].map(all => all.sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0)));
+        }
+
         function scanPbgcCorpus() {
             const diag = computePiiDiag();
-            return { findings: computePiiCorpus(diag, piiScanId), diag };
+            return { findings: [...computePiiCorpus(diag, piiScanId), ...dividedPiiFindings(piiScanId)], diag };
         }
 
         async function runPbgcPiiScan() {
@@ -1717,6 +1747,7 @@
                 const fresh = computePiiCorpus(diag, scanId);
                 updatePiiDiagnostics(diag);
                 if (diag.failedDetectors.length) throw new Error('PII detector failure: ' + diag.failedDetectors.join(', '));
+                fresh.push(...dividedPiiFindings(scanId));
                 const priorById = new Map(pbgcPiiFindings.map(f => [f.id, f]));
                 const persistedById = await loadPersistedPiiReviewMap();
 
@@ -1993,6 +2024,12 @@
             for (const f of findings || []) {
                 if (f.status !== 'resolved' || !['redact', 'erase'].includes(f.action)) continue;
                 const match = String(f.match || '');
+                if (f.range) {
+                    // One part of a value that a page break divides: redact this place only.
+                    if (!match || text.slice(f.range.start, f.range.end) !== match) throw new Error('Redaction source is stale or absent');
+                    intervals.push({ start: f.range.start, end: f.range.end, erase: f.action === 'erase', type: String(f.type || 'PII').replace(/[^a-z0-9_-]/ig, '') || 'PII' });
+                    continue;
+                }
                 if (!match || !text.includes(match)) throw new Error('Redaction source is stale or absent');
                 for (let at = text.indexOf(match); at !== -1; at = text.indexOf(match, at + 1)) {
                     intervals.push({ start: at, end: at + match.length, erase: f.action === 'erase',
@@ -2175,7 +2212,8 @@
             }
 
             const applyBtn = document.getElementById('piiApplyRedactionsBtn');
-            const targets = pbgcPiiFindings.filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'));
+            const targets = pbgcPiiFindings.filter(f => f.status === 'resolved' && (f.action === 'redact' || f.action === 'erase'))
+                .flatMap(f => f.parts ? f.parts.map(part => ({ ...part, action: f.action, status: f.status })) : [f]);
             const docs = new Set(targets.map(f => f.fileId));
             if (targets.length === 0) {
                 showToast('No resolved findings marked for redaction or erasure', 'info');
@@ -2541,6 +2579,16 @@
             let addedCount = 0;
             const skipped = [];
             const failed = [];
+            // Storage can be blocked by policy or full. The item is then in memory only; the intake continues.
+            let notStored = 0;
+            const store = async record => {
+                try {
+                    await db.pages.put(record);
+                } catch (error) {
+                    notStored++;
+                    console.warn('Item not stored:', error);
+                }
+            };
             showLoadingSpinner('Parsing Documents', 'Reading directories, parsing spreadsheets, text, and rendering PDFs...');
 
             try {
@@ -2614,7 +2662,7 @@
                                 };
                                 fileQueue.push(itemData);
                                 
-                                await db.pages.put({
+                                await store({
                                     id,
                                     ...source,
                                     name: itemData.name,
@@ -2680,7 +2728,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -2742,7 +2790,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -2796,7 +2844,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -2836,7 +2884,7 @@
                         };
                         fileQueue.push(itemData);
 
-                        await db.pages.put({
+                        await store({
                             id,
                             ...source,
                             name: itemData.name,
@@ -2860,10 +2908,11 @@
             if (addedCount > 0 || skipped.length > 0) {
                 const list = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
                 const parts = [];
-                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue & IndexedDB`);
+                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue${notStored ? '' : ' & IndexedDB'}`);
+                if (notStored > 0) parts.push(`Warning: browser storage is not available. ${notStored} item(s) are in memory only. Export them before you close the app`);
                 if (skipped.length > 0) parts.push(`${skipped.length} file(s) skipped (already in the queue): ${list(skipped)}`);
                 if (failed.length > 0) parts.push(`${failed.length} file(s) failed: ${list(failed)}`);
-                showToast(parts.join('. '), skipped.length || failed.length ? 'alert-circle' : 'check-circle');
+                showToast(parts.join('. '), skipped.length || failed.length || notStored ? 'alert-circle' : 'check-circle');
             }
             if (addedCount > 0) {
                 if (fileQueue.length > 0 && !activeInspectorId) {
@@ -3933,13 +3982,6 @@ previewUrl
             return parts.join('');
         }
 
-        // The scan reads each page separately. Tell the user where a value can be divided between two pages.
-        function showStructuredExportToast(format) {
-            const places = piiAcrossPages();
-            if (!places.length) showToast(`${format} downloaded`, 'message-square-code');
-            else showToast(`${format} downloaded. Possible PII divided between pages, not in the scan: ${places[0]}${places.length > 1 ? ` and ${places.length - 1} more` : ''}. Review them.`, 'alert-circle');
-        }
-
         // JSONL: one JSON document on each line. Each document has the same form as in the JSONC export.
         function exportAsJsonl() {
             if (!piiExportGuard()) return;
@@ -3949,7 +3991,7 @@ previewUrl
                 return;
             }
             downloadBlob(new Blob(documents.map(d => JSON.stringify(d) + '\n'), { type: 'application/x-ndjson;charset=utf-8' }), `batch-${getFormattedTimestamp()}.jsonl`);
-            showStructuredExportToast('JSONL');
+            showToast('JSONL downloaded', 'message-square-code');
         }
 
         // Open JSONC Preview Modal
@@ -3994,7 +4036,7 @@ previewUrl
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showStructuredExportToast('JSONC');
+            showToast('LLM-ready JSONC downloaded', 'message-square-code');
             toggleModal('jsoncPreviewModal', false);
         }
 
@@ -4020,9 +4062,10 @@ previewUrl
             refreshIcons();
 
             toast.classList.remove('translate-y-20', 'opacity-0');
-            setTimeout(() => {
+            clearTimeout(showToast.timer); // An earlier message must not hide this one.
+            showToast.timer = setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 3500);
+            }, Math.max(3500, message.length * 60));
         }
     </script>
 <script id="tesseractWorkerCode" type="text/plain">/*! For license information please see worker.min.js.LICENSE.txt */

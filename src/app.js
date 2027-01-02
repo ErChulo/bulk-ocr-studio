@@ -429,6 +429,16 @@
             let addedCount = 0;
             const skipped = [];
             const failed = [];
+            // Storage can be blocked by policy or full. The item is then in memory only; the intake continues.
+            let notStored = 0;
+            const store = async record => {
+                try {
+                    await db.pages.put(record);
+                } catch (error) {
+                    notStored++;
+                    console.warn('Item not stored:', error);
+                }
+            };
             showLoadingSpinner('Parsing Documents', 'Reading directories, parsing spreadsheets, text, and rendering PDFs...');
 
             try {
@@ -502,7 +512,7 @@
                                 };
                                 fileQueue.push(itemData);
                                 
-                                await db.pages.put({
+                                await store({
                                     id,
                                     ...source,
                                     name: itemData.name,
@@ -568,7 +578,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -630,7 +640,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -684,7 +694,7 @@
                             };
                             fileQueue.push(itemData);
 
-                            await db.pages.put({
+                            await store({
                                 id,
                                 ...source,
                                 name: itemData.name,
@@ -724,7 +734,7 @@
                         };
                         fileQueue.push(itemData);
 
-                        await db.pages.put({
+                        await store({
                             id,
                             ...source,
                             name: itemData.name,
@@ -748,10 +758,11 @@
             if (addedCount > 0 || skipped.length > 0) {
                 const list = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
                 const parts = [];
-                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue & IndexedDB`);
+                if (addedCount > 0) parts.push(`Added ${addedCount} items to queue${notStored ? '' : ' & IndexedDB'}`);
+                if (notStored > 0) parts.push(`Warning: browser storage is not available. ${notStored} item(s) are in memory only. Export them before you close the app`);
                 if (skipped.length > 0) parts.push(`${skipped.length} file(s) skipped (already in the queue): ${list(skipped)}`);
                 if (failed.length > 0) parts.push(`${failed.length} file(s) failed: ${list(failed)}`);
-                showToast(parts.join('. '), skipped.length || failed.length ? 'alert-circle' : 'check-circle');
+                showToast(parts.join('. '), skipped.length || failed.length || notStored ? 'alert-circle' : 'check-circle');
             }
             if (addedCount > 0) {
                 if (fileQueue.length > 0 && !activeInspectorId) {
@@ -1815,13 +1826,6 @@ previewUrl
             return parts.join('');
         }
 
-        // The scan reads each page separately. Tell the user where a value can be divided between two pages.
-        function showStructuredExportToast(format) {
-            const places = piiAcrossPages();
-            if (!places.length) showToast(`${format} downloaded`, 'message-square-code');
-            else showToast(`${format} downloaded. Possible PII divided between pages, not in the scan: ${places[0]}${places.length > 1 ? ` and ${places.length - 1} more` : ''}. Review them.`, 'alert-circle');
-        }
-
         // JSONL: one JSON document on each line. Each document has the same form as in the JSONC export.
         function exportAsJsonl() {
             if (!piiExportGuard()) return;
@@ -1831,7 +1835,7 @@ previewUrl
                 return;
             }
             downloadBlob(new Blob(documents.map(d => JSON.stringify(d) + '\n'), { type: 'application/x-ndjson;charset=utf-8' }), `batch-${getFormattedTimestamp()}.jsonl`);
-            showStructuredExportToast('JSONL');
+            showToast('JSONL downloaded', 'message-square-code');
         }
 
         // Open JSONC Preview Modal
@@ -1876,7 +1880,7 @@ previewUrl
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showStructuredExportToast('JSONC');
+            showToast('LLM-ready JSONC downloaded', 'message-square-code');
             toggleModal('jsoncPreviewModal', false);
         }
 
@@ -1902,7 +1906,8 @@ previewUrl
             refreshIcons();
 
             toast.classList.remove('translate-y-20', 'opacity-0');
-            setTimeout(() => {
+            clearTimeout(showToast.timer); // An earlier message must not hide this one.
+            showToast.timer = setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 3500);
+            }, Math.max(3500, message.length * 60));
         }
