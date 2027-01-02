@@ -44,6 +44,13 @@ for (const edition of editions) {
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: text edit invalidates scan`);
   ctx.piiScanFingerprint=ctx.currentPiiFingerprint(); ctx.piiExportOverride={acknowledgedAt:Date.now()};
   assert.equal(ctx.piiExportBlocked(), false, `${edition}: acknowledgement only after scan`);
+  for (const state of [{status:'pending'},{status:'processing'},{status:'error'}]) {
+    ctx.fileQueue.push({id:'waits',name:'waits.pdf',text:'',...state}); ctx.piiScanFingerprint=ctx.currentPiiFingerprint();
+    assert.equal(ctx.piiExportBlocked(), true, `${edition}: an item that is not read blocks export (${state.status})`);
+    assert.equal(ctx.piiExportGuard(), false); assert.match(message, /not read yet.*waits\.pdf/);
+    ctx.fileQueue.pop();
+  }
+  ctx.piiScanFingerprint=ctx.currentPiiFingerprint();
   ctx.piiScanState='scan_failed';
   assert.equal(ctx.piiExportBlocked(), true, `${edition}: failed scan cannot be overridden`);
   console.log(`PASS ${edition}: PII gate state regressions`);

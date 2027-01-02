@@ -73,6 +73,46 @@ for(const edition of editions){
   await add(page,'searchable.pdf');await page.evaluate(()=>inspectFile(fileQueue[0].id));const image=page.locator('#inspectorImage');await expect(image).toBeVisible();await expect(page.locator('#inspectorDocBadge')).toBeHidden();
   await page.locator('#enlargePageBtn').click();await expect.poll(async()=>(await image.boundingBox()).width).toBeGreaterThan(900);await image.click({position:{x:50,y:50}});await expect.poll(async()=>(await image.boundingBox()).width).toBeLessThan(500);
  });
+ // For each page: the value is in the text, or the page needs a review. Never neither.
+ const noSilentLoss=async(page,...names)=>{await add(page,...names);await start(page);const q=await queue(page);for(const f of q)expect.soft([f.name,f.status,/219-09-9999/.test(f.text)||f.review!==null],f.text).toEqual([f.name,'completed',true]);return q;};
+ t('a value on a fill-in line is read, and the line does not hide it',async page=>{
+  const q=await noSilentLoss(page,'filled-lines.pdf');for(const f of q)expect(f.text).toContain('SSN');expect(q.slice(0,2).every(f=>f.text.includes('219-09-9999'))).toBe(true);
+  for(const f of q)expect(count(f.text,'Ordinary searchable sentence number 1 of this page.')).toBe(1);expect(q.every(f=>count(f.text,'219-09')<=1)).toBe(true);
+ });
+ t('a diagonal watermark does not hide scanned text',async page=>{
+  const q=await noSilentLoss(page,'watermark.pdf');expect(q[0].text).toContain('Jane Roe');expect(count(q[0].text,'CONFIDENTIAL')).toBe(1);expect(q[0].review).toBe(null);
+ });
+ t('vertical text, pale text and small text on a large sheet are not lost without a warning',async page=>{await noSilentLoss(page,'margin.pdf','pale.pdf','large-sheet.pdf');});
+ t('rotated column headers, and text with a wrong character map on a short page, need a review',async page=>{
+  await add(page,'rotated-headers.pdf','wrong-map-short.pdf');await start(page);const q=await queue(page);expect(q.map(f=>f.review)).toEqual([['content_not_read'],['text_layer_differs']]);
+ });
+ t('a form value that the app cannot show needs a review, also after Force OCR and a reload',async page=>{
+  page.on('dialog',d=>d.accept());await add(page,'form-value.pdf','filled-lines.pdf');const shown=async()=>(await queue(page)).filter(f=>(f.review||[]).includes('form_value_not_shown')).map(f=>f.name);
+  expect(await shown()).toEqual(['form-value.pdf (p. 1)']);await page.reload({waitUntil:'load'});await expect.poll(shown).toEqual(['form-value.pdf (p. 1)']);
+  await start(page);expect(await shown()).toEqual(['form-value.pdf (p. 1)']);expect((await queue(page)).find(f=>f.name==='filled-lines.pdf (p. 1)').text).toContain('219-09-9999');await page.evaluate(()=>forceOcr([fileQueue.find(f=>f.name.startsWith('form-value')).id]));expect(await shown()).toEqual(['form-value.pdf (p. 1)']);
+  await scan(page);await decide(page,'retain');expect(await exportAll(page)).toBe(null);
+ });
+ t('a PDF font with a wrong character map needs a review, and Force OCR reads the visible text',async page=>{
+  page.on('dialog',d=>d.accept());await add(page,'wrong-map.pdf');await start(page);expect((await queue(page))[0].review).toContain('text_layer_differs');
+  await page.evaluate(()=>forceOcr([fileQueue[0].id]));const [q]=await queue(page);expect(q.review).toBe(null);expect(q.text).toContain('219-09-9999');
+ });
+ t('a page that waits for OCR, or that was stopped, blocks all exports',async page=>{
+  await add(page,'hybrid.pdf','searchable.pdf');await scan(page);await decide(page,'retain');expect(await exportAll(page)).toBe(null);await expect(page.locator('#toastMessage')).toContainText('hybrid.pdf (p. 1)');
+  await page.evaluate(()=>piiAcknowledgeRisk());expect(await exportAll(page)).toBe(null);
+  // Stop during OCR: the page waits again and the next start reads it.
+  await page.evaluate(()=>{window.realWorker=Tesseract.createWorker;Tesseract.createWorker=async()=>{let stop;return {recognize:()=>new Promise((_,reject)=>{stop=reject;window.reading=true;}),terminate:async()=>{if(stop)stop(new Error('stopped'));}};};startBatchOCR();});
+  await page.waitForFunction(()=>window.reading);await page.evaluate(()=>stopBatchOCR());await page.waitForTimeout(300);expect((await queue(page))[0]).toMatchObject({status:'pending',review:null});expect(await exportAll(page)).toBe(null);
+  await page.evaluate(()=>{Tesseract.createWorker=realWorker;});await start(page);expect((await queue(page))[0]).toMatchObject({status:'completed',review:null});await scan(page);await decide(page,'retain');valid(await exportAll(page));
+ });
+ t('a reviewed page is in the export, also if OCR failed',async page=>{
+  await add(page,'scanned.pdf','searchable.pdf');await page.evaluate(()=>{Tesseract.createWorker=async()=>({recognize:async()=>{throw new Error('synthetic failure');},terminate:async()=>{}});});await start(page);
+  await scan(page);await decide(page,'retain');expect(await exportAll(page)).toBe(null);await page.evaluate(async()=>{inspectFile(fileQueue[0].id);await markPageReviewed();});await scan(page);await decide(page,'retain');
+  const {docs}=valid(await exportAll(page));expect(docs.map(d=>d.name)).toContain('scanned.pdf');expect(docs[0].pages[0].review.reasons).toContain('ocr_failed');
+ });
+ t('a damaged OCR file gives an error and does not stop the app',async page=>{
+  await add(page,'scanned.pdf');await page.evaluate(()=>{const real=Tesseract.createWorker;Tesseract.createWorker=(lang,mode,options)=>real(lang,mode,{...options,workerBlobURL:false,workerPath:URL.createObjectURL(new Blob([`onmessage=e=>{const {jobId,workerId,action}=e.data;postMessage({jobId,workerId,action,status:action==='load'?'reject':'resolve',data:'synthetic damaged file'});}`]))});});
+  await Promise.race([start(page),new Promise((_,r)=>setTimeout(()=>r(new Error('the app still waits')),15000))]);await expect(page.locator('#toastMessage')).toContainText('did not start');expect((await queue(page))[0].status).toBe('pending');expect(await exportAll(page)).toBe(null);
+ });
  t('a dismissed Force OCR changes nothing; a page from an older version needs a review',async page=>{
   page.on('dialog',d=>d.dismiss());await add(page,'searchable.pdf');const before=await queue(page);await page.evaluate(()=>forceOcr([fileQueue[0].id]));expect(await queue(page)).toEqual(before);
   await page.evaluate(async()=>{const [r]=await db.pages.toArray();delete r.pageChecked;delete r.review;await db.pages.put(r);});await page.reload({waitUntil:'load'});await expect.poll(async()=>(await queue(page))[0]?.review).toEqual(['older_version']);

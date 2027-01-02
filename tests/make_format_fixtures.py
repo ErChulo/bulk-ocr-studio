@@ -61,3 +61,44 @@ def shapes(p):
 pdf('searchable.pdf',native);pdf('hybrid.pdf',hybrid);pdf('mixed.pdf',native,lambda p:p.drawImage(scan(BODY[:2]),50,380,width=500,height=300),lambda p:hybrid(p,BODY[:2]))
 pdf('hidden-wrong.pdf',hidden(['Qzx wvk jjq pplm rrt','Bbnm ghtt yyuo llkk','Ccvb sdff wwer ttyy']));pdf('hidden-good.pdf',hidden(BODY))
 pdf('blank.pdf',lambda p:None);pdf('drawing.pdf',drawing);pdf('form.pdf',form);pdf('no-text.pdf',shapes)
+# Text inside the box of other text, vertical text, small text on a large page, pale text, and a font with a wrong character map.
+SSN='219-09-9999'
+def label(p,text,y): p.setFont('Helvetica',12);p.drawString(60,y,text)
+def value(p,x,y): p.acroForm.textfield(name=f'v{y}',value=SSN,x=x,y=y-3,width=110,height=16,borderWidth=0,fontSize=11,forceBorder=False)
+def filled(p): native(p);label(p,'SSN: ____________________  Date: ______________',500);value(p,95,500)
+def dotted(p): native(p);label(p,'Name: ..............................  SSN: ..............................',500);value(p,270,500)
+def typed(p): native(p);label(p,'SSN: ____________________  Date: ______________',500);p.drawImage(scan(['SSN '+SSN],(360,50),36,4),98,499,120,16.7)
+def watermark(p,word): p.saveState();p.translate(300,400);p.rotate(50);p.setFont('Helvetica',80);p.setFillGray(.85);p.drawCentredString(0,0,word);p.restoreState()
+def stamped(p): native(p);watermark(p,'CONFIDENTIAL');p.drawImage(scan(['Name Jane Roe','SSN '+SSN,'Amount 1250'],(700,220),40,10,65),150,350,280,88)
+def draft(p): p.drawImage(scan(['SSN '+SSN,'Jane Roe'],(1700,2200),44,1000,70),200,0,612,792);watermark(p,'DRAFT')
+def upright(text,font=36):
+ im=Image.new('RGB',(560,50),'white');ImageDraw.Draw(im).text((5,2),text,fill='black',font=sans(font));data=io.BytesIO();im.rotate(90,expand=True).save(data,format='PNG');data.seek(0);return ImageReader(data)
+def margin(p): native(p);p.drawImage(upright(f'SSN {SSN} FORM A'),30,300,16,179)
+def pale(p):
+ native(p);im=Image.new('RGB',(600,60),'white');ImageDraw.Draw(im).text((20,8),'SSN '+SSN,fill=(216,216,216),font=sans(40));data=io.BytesIO();im.save(data,format='PNG');data.seek(0);p.drawImage(ImageReader(data),60,400,200,20)
+pdf('filled-lines.pdf',filled,dotted,typed);pdf('watermark.pdf',stamped,draft);pdf('margin.pdf',margin);pdf('pale.pdf',pale)
+sheet=canvas.Canvas(str(out/'large-sheet.pdf'),pagesize=(2384,3370),invariant=1);sheet.setFont('Helvetica',20);sheet.drawString(100,3000,'The title of this large drawing sheet is native text');sheet.drawImage(scan(['SSN '+SSN],(600,60),40,8),300,1500,110,11);sheet.showPage();sheet.save()
+# The character map of this font moves each letter: the page shows normal text, but the PDF gives other characters.
+def objects(*parts):
+ data=b'%PDF-1.6\n';offsets=[]
+ for i,part in enumerate(parts): offsets.append(len(data));data+=b'%d 0 obj\n'%(i+1)+part+b'\nendobj\n'
+ at=len(data);data+=b'xref\n0 %d\n0000000000 65535 f \n'%(len(parts)+1)+b''.join(b'%010d 00000 n \n'%o for o in offsets)+b'trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF'%(len(parts)+1,at);return data
+def stream(s): return b'<</Length %d>>\nstream\n'%len(s)+s+b'\nendstream'
+cmap=b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfrange <20> <2F> <0020> <30> <7A> <0031> endbfrange endcmap end end'
+lines=['This page has the ordinary text of a letter to the participant','and it shows the amount of the benefit for each month','SSN: '+SSN]
+content=b'BT /F1 14 Tf 60 700 Td '+b' 0 -40 Td '.join(b'(%s) Tj'%l.encode() for l in lines)+b' ET'
+(out/'wrong-map.pdf').write_bytes(objects(b'<</Type/Catalog/Pages 2 0 R>>',b'<</Type/Pages/Count 1/Kids[3 0 R]>>',b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>',b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding/ToUnicode 6 0 R>>',stream(content),stream(cmap)))
+# A form value without an appearance (PDF viewers draw it, the PDF library does not), a short text with a wrong
+# character map, and rotated column headers.
+page=b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R'
+font=b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding'
+short=b'BT /F1 14 Tf 60 700 Td (This page has the usual text and it shows one number) Tj 0 -40 Td (SSN:) Tj ET'
+(out/'form-value.pdf').write_bytes(objects(b'<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[6 0 R]/DA(/F1 12 Tf 0 g)/DR<</Font<</F1 4 0 R>>>>>>>>',b'<</Type/Pages/Count 1/Kids[3 0 R]>>',page+b'/Annots[6 0 R]>>',font+b'>>',stream(short),b'<</Type/Annot/Subtype/Widget/FT/Tx/T(ssn)/V('+SSN.encode()+b')/DA(/F1 12 Tf 0 g)/Rect[100 650 250 670]/F 4/P 3 0 R>>'))
+(out/'wrong-map-short.pdf').write_bytes(objects(b'<</Type/Catalog/Pages 2 0 R>>',b'<</Type/Pages/Count 1/Kids[3 0 R]>>',page+b'>>',font+b'/ToUnicode 6 0 R>>',stream(short.replace(b'(SSN:)',b'(SSN: '+SSN.encode()+b')')),stream(cmap)))
+def headers(p):
+ im=Image.new('RGB',(1700,2200),'white');d=ImageDraw.Draw(im)
+ for i in range(8): d.text((150,300+i*100),'The amount of the benefit is shown in the table below',fill='black',font=sans(40))
+ for k in range(5):
+  h=Image.new('RGB',(170,46),'white');ImageDraw.Draw(h).text((4,2),f'Year {2018+k}',fill='black',font=sans(34));im.paste(h.rotate(90,expand=True),(300+k*200,1500));d.text((290+k*200,1700),str(100+k*11),fill='black',font=sans(34))
+ data=io.BytesIO();im.save(data,format='PNG');data.seek(0);p.drawImage(ImageReader(data),0,0,612,792)
+pdf('rotated-headers.pdf',headers)

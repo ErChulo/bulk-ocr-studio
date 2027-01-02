@@ -4,7 +4,7 @@ for(const file of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
  const html=fs.readFileSync(file,'utf8');const part=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>0&&j>i,a);return html.slice(i,j);};
  const c=vm.createContext({console});vm.runInContext(part('const LOW_CONFIDENCE','// Move the layout after text edits.')+part('const REVIEW_REASONS','async function readPage(')+';globalThis.REASONS=REVIEW_REASONS;',c);
  const js=x=>JSON.parse(JSON.stringify(x));
- const page=(w=640,h=800)=>{const data=new Uint8ClampedArray(w*h*4).fill(255);return {data,width:w,height:h,rect(x0,y0,x1,y1,v=0){for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=v;}return this;},
+ const page=(w=640,h=800)=>{const data=new Uint8ClampedArray(w*h*4).fill(255);return {pixels:(y,n)=>data.subarray(y*w*4,(y+n)*w*4),width:w,height:h,rect(x0,y0,x1,y1,v=0){for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=v;}return this;},
   // Strokes with the density of printed text.
   text(x0,y0,width,height=20,v=0){for(let x=x0;x<x0+width;x+=7)this.rect(x,y0,x+2,y0+height,v);return this;}};};
  const t=(name,f)=>test(`${file}: ${name}`,f);
@@ -19,6 +19,27 @@ for(const file of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
  t('not read: a text line or a large area; not a small mark',()=>{
   const v=p=>c.contentNotRead(c.visibleContent(p,[]),p);
   assert.equal(v(page().text(100,200,200)),true);assert.equal(v(page().text(100,200,300,300)),true);assert.equal(v(page().text(20,20,60,60)),false);assert.equal(v(page()),false);
+ });
+ t('vertical text is a text line; large pages are examined in bands',()=>{
+  const v=p=>c.contentNotRead(c.visibleContent(p,[]),p);
+  const up=page();for(let y=100;y<400;y+=7)up.rect(100,y,120,y+2);for(let y=100;y<400;y+=14)up.rect(104,y,106,y+9).rect(110,y,112,y+9).rect(116,y,118,y+9);assert.equal(v(up),true);
+  assert.equal(v(page(640,2300).text(100,1015,200,20)),true,'text across the edge of a band');
+ });
+ t('normal sentences look normal; text of a wrong character map does not',()=>{
+  assert.equal(c.textLooksNormal('This is the amount of the benefit that we pay to you for each month of the year'),true);
+  assert.equal(c.textLooksNormal('El pago mensual de la pensión es para el participante y su cónyuge en el año'),true);
+  assert.equal(c.textLooksNormal('Uijt qbhf ibt uif psejobsz ufyu pg b mfuufs up uif qbsujdjqbou boe ju'),false);
+  assert.equal(c.textLooksNormal('Total 1,250.00 2,300.00'),true);assert.equal(c.textLooksNormal('Total \uFFFD\uFFFD'),false);
+ });
+ t('a vertical row of short uncertain words is vertical text; bullets, numbers and a table border are not',()=>{
+  const row=(n,step,conf,text,w=20)=>Array.from({length:n},(_,i)=>({text,confidence:conf,bbox:{x0:100,y0:100+i*step,x1:100+w,y1:118+i*step}}));
+  assert.equal(c.verticalWords(row(5,20,50,'~N')),true);assert.equal(c.verticalWords(row(5,20,95,'12')),false);assert.equal(c.verticalWords(row(5,80,50,'o')),false);assert.equal(c.verticalWords(row(5,20,50,'|',4)),false);
+ });
+ t('fill-in lines and diagonal text do not hide other text',()=>{
+  const viewport={convertToViewportPoint:(x,y)=>[x,800-y]};const item=(str,x,y,width,t=[12,0,0,12])=>({str,transform:[...t,x,y],width,height:12});
+  const text='SSN: ________ Date: ........ end DRAFT';const b=c.pdfTextBoxes([item('SSN: ________ Date: ........ end',50,700,320),item('DRAFT',200,200,200,[40,40,-40,40])],viewport,text);
+  assert.deepEqual(js(b.map(x=>[text.slice(x[4],x[5]),x.notRead||null])),[['SSN:',null],['________','line'],['Date:',null],['........','line'],['end',null],['DRAFT','diagonal']]);
+  assert.equal(c.onBox({x0:b[1][0]+5,y0:b[1][1]+2,x1:b[1][2]-5,y1:b[1][3]-2},b),false);assert.equal(c.onBox({x0:b[0][0]+3,y0:b[0][1]+2,x1:b[0][2]-3,y1:b[0][3]-2},b),true);
  });
  const box=(x0,y0,x1,y1)=>({x0,y0,x1,y1});
  const word=(text,x0,y,confidence=95)=>({text,confidence,bbox:box(x0,y,x0+text.length*10,y+20)});
@@ -55,5 +76,5 @@ for(const file of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
   assert.equal(c.textLayerAgrees('one two three four five six seven eight nine',all,[]),false,'the layer has much text and OCR sees none');
   assert.equal(c.textLayerAgrees('Header 2024',all,[]),true,'not enough words to decide');
  });
- t('each review reason has a text',()=>{for(const r of ['ocr_failed','no_text_found','content_not_read','low_confidence','text_layer_differs','older_version'])assert(c.REASONS[r]);});
+ t('each review reason has a text',()=>{for(const r of ['ocr_failed','no_text_found','content_not_read','low_confidence','text_layer_differs','older_version','form_value_not_shown'])assert(c.REASONS[r]);});
 }

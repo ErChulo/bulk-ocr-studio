@@ -239,7 +239,8 @@
                       "content_not_read",
                       "low_confidence",
                       "text_layer_differs",
-                      "older_version"
+                      "older_version",
+                      "form_value_not_shown"
                     ]
                   },
                   "minItems": 1

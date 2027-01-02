@@ -499,10 +499,15 @@
 
                                 // The text is complete only if it covers the visible content and agrees with it.
                                 const layout = nativeText ? layoutFromPdfItems(nativeItems, viewport, nativeText) : null;
-                                const nativeBoxes = nativeText ? pdfTextBoxes(nativeItems, viewport, nativeText) || [] : null;
-                                const complete = Boolean(nativeText) && !/[\uFFFD\uE000-\uF8FF\u0000-\u0008]/.test(nativeText) &&
-                                    visibleContent(context.getImageData(0, 0, canvas.width, canvas.height), nativeBoxes).length === 0 &&
-                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, (page.view[2] - page.view[0]) * (page.view[3] - page.view[1]));
+                                context.font = '100px sans-serif';
+                                const nativeBoxes = nativeText ? pdfTextBoxes(nativeItems, viewport, nativeText, part => context.measureText(part).width) || [] : null;
+                                // Form fields, stamps and notes are visible, but they are not in the text of the page.
+                                const annotations = await page.getAnnotations();
+                                const overlay = annotations.some(a => a.subtype !== 'Link');
+                                const image = { pixels: (top, size) => context.getImageData(0, top, canvas.width, size).data, width: canvas.width, height: canvas.height };
+                                const review = formValueNotShown(annotations, viewport, image) ? { reasons: ['form_value_not_shown'], reviewedAt: null } : null;
+                                const complete = Boolean(nativeText) && !overlay && textLooksNormal(nativeText) && visibleContent(image, nativeBoxes).length === 0 &&
+                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, viewport, nativeBoxes);
 
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
@@ -525,7 +530,7 @@
                                     type: file.type || 'application/pdf',
                                     isOcrNeeded: !complete,
                                     pageChecked: true,
-                                    review: null,
+                                    review,
                                     status: complete ? 'completed' : 'pending',
                                     progress: complete ? 1 : 0,
                                     text: nativeText,
@@ -547,6 +552,7 @@
                                     layout,
                                     nativeBoxes,
                                     pageChecked: true,
+                                    review,
                                     extractionMethod: itemData.extractionMethod,
                                     sourceCoordinates: itemData.sourceCoordinates,
                                     status: itemData.status,
@@ -969,16 +975,21 @@
             const statusTextEl = document.getElementById('engineStatusText');
             const paths = await tesseractPaths(lang);
             try {
-                return await Tesseract.createWorker(lang, 1, {
-                    ...paths,
-                    // Versioned key: an older build cached a different model under the default key.
-                    cachePath: 'tessdata-4.0.0',
-                    gzip: true,
-                    logger: m => {
-                        if (m && m.status) {
-                            statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
+                // Tesseract.js reports a start error only to errorHandler. Without this, a damaged file stops the app.
+                return await new Promise((resolve, reject) => {
+                    const limit = setTimeout(() => reject(new Error('The OCR engine did not start in 2 minutes')), 120000);
+                    Tesseract.createWorker(lang, 1, {
+                        ...paths,
+                        // Versioned key: an older build cached a different model under the default key.
+                        cachePath: 'tessdata-4.0.0',
+                        gzip: true,
+                        errorHandler: error => reject(new Error('The OCR engine did not start: ' + (error && error.message || error))),
+                        logger: m => {
+                            if (m && m.status) {
+                                statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
+                            }
                         }
-                    }
+                    }).then(resolve, reject).finally(() => clearTimeout(limit));
                 });
             } finally {
                 if (paths.workerPath.startsWith('blob:')) URL.revokeObjectURL(paths.workerPath);
@@ -1062,6 +1073,8 @@
                         item.error = null;
                         await saveExtraction(item);
                     } catch (err) {
+                        // Stop ends the OCR engine. The page waits for the next start.
+                        if (shouldStop) break;
                         console.error(`Processing Error on ${item.name}:`, err);
                         item.status = 'error';
                         item.error = err.message || 'Processing Failed';
@@ -1071,7 +1084,7 @@
                             item.layout = null;
                         }
                         item.lowConfidenceWords = [];
-                        item.review = { reasons: ['ocr_failed'], reviewedAt: null };
+                        item.review = { reasons: [...formValueReason(item), 'ocr_failed'], reviewedAt: null };
                         await saveExtraction(item);
                     }
 
@@ -1156,6 +1169,10 @@
             document.getElementById('progressBarContainer').classList.add('hidden');
             document.getElementById('engineStatusText').textContent = 'Ready';
             document.getElementById('queueEtaText').textContent = 'Stopped';
+            // The page was not read. It waits for the next start.
+            for (const item of fileQueue) if (item.status === 'processing') Object.assign(item, { status: 'pending', progress: 0 });
+            updateQueueUI();
+            renderResultsGrid();
             showToast('Batch stopped', 'square');
         }
 

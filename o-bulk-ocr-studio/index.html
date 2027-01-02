@@ -2054,6 +2054,8 @@
         }
 
         function piiExportBlocked() {
+            // An item that is not read is absent from most exports. All items must be read first.
+            if ((fileQueue || []).some(f => f.status === 'pending' || f.status === 'processing' || (f.status === 'error' && !f.review))) return true;
             // A page that can be incomplete needs the review of that page. The PII acknowledgment does not replace it.
             if ((fileQueue || []).some(f => f.review && !f.review.reviewedAt)) return true;
             if (!piiScanIsCurrent()) return true;
@@ -2152,7 +2154,10 @@
         function piiExportGuard() {
             if (piiExportBlocked()) {
                 const pages = (fileQueue || []).filter(f => f.review && !f.review.reviewedAt);
-                const reason = pages.length
+                const unread = (fileQueue || []).filter(f => f.status === 'pending' || f.status === 'processing' || (f.status === 'error' && !f.review));
+                const reason = unread.length
+                    ? unread.length + ' item(s) are not read yet. Select Process, or remove them: ' + unread[0].name + (unread.length > 1 ? ', …' : '')
+                    : pages.length
                     ? pages.length + ' page(s) can be incomplete. Open and review: ' + pages[0].name + (pages.length > 1 ? ', …' : '')
                     : !piiScanIsCurrent()
                     ? 'Run a successful PII scan for the current corpus before export.'
@@ -2450,30 +2455,53 @@
             content_not_read: 'A part of this page has visible content that was not read. It can be text, handwriting or a picture.',
             low_confidence: 'The recognized text of this page is not reliable.',
             text_layer_differs: 'The text in the PDF does not agree with the visible text.',
+            form_value_not_shown: 'A form field on this page has a value that this app cannot show or read. Open the PDF in a PDF viewer and compare.',
             older_version: 'An older version of the app read this page and did not check that the text is complete.'
         };
         // OCR words below this confidence do not prove that the content at their position was read.
         const UNREADABLE = 30;
 
-        // Visible text-like content outside the boxes [[x0, y0, x1, y1]]: areas with many vertical strokes.
+        // Visible text-like content outside the boxes [[x0, y0, x1, y1, ...]]: areas with many vertical strokes.
         // Lines, borders, dots and plain areas have few strokes. Returns [{ x0, y0, x1, y1, tiles }] in pixels.
-        function visibleContent({ data, width, height }, boxes) {
-            const TILE = 16;
-            const known = new Uint8Array(width * height);
-            for (const [x0, y0, x1, y1] of boxes) {
-                const from = Math.max(0, Math.floor(x0)), to = Math.min(width, Math.ceil(x1));
-                for (let y = Math.max(0, Math.floor(y0)); y < Math.min(height, Math.ceil(y1)) && from < to; y++) known.fill(1, y * width + from, y * width + to);
-            }
+        // pixels(y, height) gives the image data of a band, so that a large page does not need one large copy.
+        function visibleContent({ pixels, width, height }, boxes) {
+            const TILE = 16, BAND = 1024;
+            const known = boxes.filter(box => !box.notRead);
+            const light = (data, at) => data[at] * 3 + data[at + 1] * 6 + data[at + 2];
+            // The strokes of a light watermark are not text that is not read. Its most frequent level sets the limit in its box.
+            // A dark watermark does not change the limit.
+            const limits = boxes.filter(box => box.notRead === 'diagonal').map(([x0, y0, x1, y1]) => {
+                const from = Math.max(0, x0 | 0), to = Math.min(width, Math.ceil(x1)), end = Math.min(height, Math.ceil(y1));
+                const levels = new Uint32Array(256);
+                for (let top = Math.max(0, y0 | 0); top < end; top += BAND) {
+                    const size = Math.min(BAND, end - top), data = pixels(top, size);
+                    for (let y = 0; y < size; y++) for (let x = from; x < to; x++) levels[Math.round(light(data, (y * width + x) * 4) / 10)]++;
+                }
+                const level = levels.subarray(0, 246).reduce((best, n, i, all) => n > all[best] ? i : best, 0);
+                return { from, to, y0, y1, limit: level >= 175 ? (255 - level + 15) * 10 : 300 };
+            });
             const columns = Math.ceil(width / TILE), rows = Math.ceil(height / TILE);
             const strokeColumns = new Uint16Array(columns * rows), strokeRows = new Uint16Array(columns * rows);
-            const light = at => data[at] * 3 + data[at + 1] * 6 + data[at + 2];
-            for (let y = 0; y < height; y++) {
-                for (let x = 0; x + 2 < width; x++) {
-                    const at = y * width + x;
-                    if (known[at] || known[at + 2] || Math.abs(light(at * 4) - light(at * 4 + 8)) < 400) continue;
-                    const tile = (y >> 4) * columns + (x >> 4);
-                    strokeColumns[tile] |= 1 << (x & 15);
-                    strokeRows[tile] |= 1 << (y & 15);
+            for (let top = 0; top < height; top += BAND) {
+                const size = Math.min(BAND, height - top);
+                const data = pixels(top, size);
+                const hidden = new Uint8Array(width * size);
+                for (const [x0, y0, x1, y1] of known) {
+                    const from = Math.max(0, Math.floor(x0)), to = Math.min(width, Math.ceil(x1));
+                    for (let y = Math.max(0, Math.floor(y0) - top); y < Math.min(size, Math.ceil(y1) - top) && from < to; y++) hidden.fill(1, y * width + from, y * width + to);
+                }
+                for (let y = 0; y < size; y++) {
+                    const here = limits.filter(l => y + top >= l.y0 && y + top < l.y1);
+                    for (let x = 0; x + 2 < width; x++) {
+                        const at = y * width + x;
+                        if (hidden[at] || hidden[at + 2]) continue;
+                        // 300: a difference of 30 from 255 grey levels.
+                        const step = Math.abs(light(data, at * 4) - light(data, at * 4 + 8));
+                        if (step < 300 || here.some(l => step < l.limit && x >= l.from && x < l.to)) continue;
+                        const tile = ((y + top) >> 4) * columns + (x >> 4);
+                        strokeColumns[tile] |= 1 << (x & 15);
+                        strokeRows[tile] |= 1 << (y & 15);
+                    }
                 }
             }
             // One vertical line gives 4 stroke columns.
@@ -2505,32 +2533,95 @@
             return areas;
         }
 
-        // True if the remaining areas look like a text line, or cover 2 % of the page. A small logo does not.
+        // True if the remaining areas look like a horizontal or vertical text line, or cover 2 % of the page.
+        // A small logo does not.
         function contentNotRead(areas, { width, height }) {
-            return areas.some(a => a.x1 - a.x0 >= 80 && a.x1 - a.x0 >= 3 * (a.y1 - a.y0)) ||
+            const long = (a, b) => a >= 80 && a >= 3 * b;
+            return areas.some(a => long(a.x1 - a.x0, a.y1 - a.y0) || long(a.y1 - a.y0, a.x1 - a.x0)) ||
                 areas.reduce((n, a) => n + a.tiles * 256, 0) >= 0.02 * width * height;
         }
 
         // Boxes of the PDF text items in pixels, with their positions in the text: [x0, y0, x1, y1, start, end].
-        function pdfTextBoxes(items, viewport, text) {
+        // Other text can be on a fill-in line (____ or ....), on a wide space, or inside the box of diagonal text.
+        // Such a box has notRead: it shows the position of its text, but not that the content of the box was read.
+        // measure(text) gives a relative width, to find the position of a part of an item.
+        function pdfTextBoxes(items, viewport, text, measure = part => part.length) {
             const boxes = [];
             let cursor = 0;
             for (const { str, transform: [a, b, c, d, x, y], width, height } of items) {
-                const raw = str.replace(/\s+/g, ' ').trim();
-                const start = nextInText(text, raw, cursor);
-                if (start === -1) return null;
-                cursor = start + raw.length;
                 const along = Math.hypot(a, b) || 1, up = Math.hypot(c, d) || 1, size = height || up;
-                const corners = [[0, -0.3], [width, -0.3], [0, 1.1], [width, 1.1]].map(([w, h]) =>
-                    viewport.convertToViewportPoint(x + w * a / along + h * size * c / up, y + w * b / along + h * size * d / up));
-                const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
-                boxes.push([Math.min(...xs) - 3, Math.min(...ys), Math.max(...xs) + 3, Math.max(...ys), start, cursor].map(Math.round));
+                const diagonal = Math.min(Math.abs(a), Math.abs(b)) > 0.05 * along;
+                const total = measure(str) || 1;
+                let done = 0;
+                for (const [part, line] of str.matchAll(/([_.\u00b7\u2026\-\u2010-\u2015](?:\s*[_.\u00b7\u2026\-\u2010-\u2015]){2,}|\s{3,})|(?:(?![_.\u00b7\u2026\-\u2010-\u2015](?:\s*[_.\u00b7\u2026\-\u2010-\u2015]){2,}|\s{3,})[\s\S])+/g)) {
+                    const from = width * done / total;
+                    done += measure(part);
+                    const to = width * done / total;
+                    const raw = part.replace(/\s+/g, ' ').trim();
+                    if (!raw) continue;
+                    const start = nextInText(text, raw, cursor);
+                    if (start === -1) return null;
+                    cursor = start + raw.length;
+                    const corners = [[from, -0.3], [to, -0.3], [from, 1.1], [to, 1.1]].map(([w, h]) =>
+                        viewport.convertToViewportPoint(x + w * a / along + h * size * c / up, y + w * b / along + h * size * d / up));
+                    const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+                    const box = [Math.min(...xs) - 3, Math.min(...ys), Math.max(...xs) + 3, Math.max(...ys), start, cursor].map(Math.round);
+                    if (line || diagonal) box.notRead = line ? 'line' : 'diagonal';
+                    boxes.push(box);
+                }
             }
             return boxes;
         }
 
-        // True if the text layer can differ from the visible text: invisible text, or a large image on the page.
-        function textLayerNeedsCheck({ fnArray, argsArray }, OPS, pageArea) {
+        // Frequent words of English and Spanish. Normal sentences have some of them.
+        const FREQUENT = /^(the|of|and|to|in|is|for|on|by|this|that|with|you|your|or|an?|are|be|as|at|from|not|de|la|el|los|las|que|y|en|un|una|por|para|con|del|se|su|al|es|no)$/i;
+
+        // False if the characters can be wrong: invalid characters, or 8 or more words without a frequent word.
+        function textLooksNormal(text) {
+            if (/[\uFFFD\uE000-\uF8FF\u0000-\u0008]/.test(text)) return false;
+            const words = text.match(/\p{L}+/gu) || [];
+            return words.length < 8 || words.filter(w => FREQUENT.test(w)).length >= 0.03 * words.length;
+        }
+
+        // True if a text or choice field has a value, but its area on the page image is empty. Some PDF files have the
+        // value without its appearance. Hidden fields do not count.
+        function formValueNotShown(annotations, viewport, { pixels, width, height }) {
+            return annotations.some(a => {
+                if (!['Tx', 'Ch'].includes(a.fieldType) || a.annotationFlags & 34 || !String(a.fieldValue ?? '').trim()) return false;
+                const [xa, ya, xb, yb] = viewport.convertToViewportRectangle(a.rect);
+                const x0 = Math.max(0, Math.ceil(Math.min(xa, xb)) + 4), x1 = Math.min(width, Math.floor(Math.max(xa, xb)) - 4);
+                const y0 = Math.max(0, Math.ceil(Math.min(ya, yb)) + 4), y1 = Math.min(height, Math.floor(Math.max(ya, yb)) - 4);
+                if (x1 <= x0 || y1 <= y0) return true;
+                const data = pixels(y0, y1 - y0);
+                let low = 255, high = 0;
+                for (let y = 0; y < y1 - y0; y++) for (let x = x0; x < x1; x++) {
+                    const level = data[(y * width + x) * 4 + 1];
+                    low = Math.min(low, level);
+                    high = Math.max(high, level);
+                }
+                return high - low < 30;
+            });
+        }
+
+        // OCR cannot correct this reason, because the value is not in the page image.
+        const formValueReason = item => item.review && item.review.reasons.includes('form_value_not_shown') ? ['form_value_not_shown'] : [];
+
+        // OCR reads vertical text as a vertical row of short, uncertain words.
+        function verticalWords(words) {
+            const short = words.filter(w => w.confidence < 80 && w.bbox.x1 - w.bbox.x0 >= 10 && w.text.replace(/[^\p{L}\p{N}]/gu, '').length <= 2)
+                .map(w => w.bbox).sort((a, b) => a.y0 - b.y0);
+            const rows = [];
+            for (const b of short) {
+                const row = rows.find(r => Math.min(r.x1, b.x1) - Math.max(r.x0, b.x0) > 0 && b.y0 - r.y1 <= 1.5 * (r.x1 - r.x0));
+                if (row) Object.assign(row, { x0: Math.min(row.x0, b.x0), x1: Math.max(row.x1, b.x1), y1: Math.max(row.y1, b.y1), count: row.count + 1 });
+                else rows.push({ ...b, count: 1 });
+            }
+            return rows.some(r => r.count >= 3 && r.y1 - r.y0 >= 60 && r.y1 - r.y0 >= 3 * (r.x1 - r.x0));
+        }
+
+        // True if the text layer can differ from the visible text: invisible text, a large image on the page, or an
+        // image that touches a text box. boxes: see pdfTextBoxes.
+        function textLayerNeedsCheck({ fnArray, argsArray }, OPS, viewport, boxes) {
             const multiply = ([a, b, c, d, e, f], [g, h, i, j, k, l]) =>
                 [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
             const images = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject]);
@@ -2547,7 +2638,15 @@
                     if (args[0]) matrix = multiply(matrix, args[0]);
                 }
                 else if (op === OPS.setTextRenderingMode && args[0] === 3 || groups.has(op)) return true;
-                else if (images.has(op) && Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]) >= 0.25 * pageArea) return true;
+                else if (images.has(op)) {
+                    const [a, b, c, d, e, f] = matrix;
+                    const corners = [[e, f], [e + a, f + b], [e + c, f + d], [e + a + c, f + b + d]].map(p => viewport.convertToViewportPoint(...p));
+                    const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+                    const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+                    const shared = ([x0, y0, x1, y1]) => [Math.min(box.x1, x1) - Math.max(box.x0, x0), Math.min(box.y1, y1) - Math.max(box.y0, y0)];
+                    if ((box.x1 - box.x0) * (box.y1 - box.y0) >= 0.25 * viewport.width * viewport.height) return true;
+                    if (boxes.some(known => shared(known).every(size => size > 8))) return true;
+                }
             }
             return false;
         }
@@ -2556,7 +2655,7 @@
 
         function onBox(box, boxes) {
             const area = (box.x1 - box.x0) * (box.y1 - box.y0);
-            return boxes.some(([x0, y0, x1, y1]) =>
+            return boxes.some(({ notRead, 0: x0, 1: y0, 2: x1, 3: y1 }) => !notRead &&
                 Math.max(0, Math.min(box.x1, x1) - Math.max(box.x0, x0)) * Math.max(0, Math.min(box.y1, y1) - Math.max(box.y0, y0)) >= 0.5 * area);
         }
 
@@ -2567,6 +2666,9 @@
             const visible = words.filter(w => w.confidence >= 60 && onBox(w.bbox, boxes)).map(w => plain(w.text)).filter(w => w.length >= 3);
             const expected = text.split(/\s+/).filter(w => plain(w).length >= 3).length;
             if (expected >= 8 && visible.length < 0.3 * expected) return false;
+            // A certain number or several certain words that are not in the layer: other text is on top of this text.
+            const other = words.filter(w => w.confidence >= 90 && onBox(w.bbox, boxes)).map(w => plain(w.text)).filter(w => w.length >= 4 && !layer.includes(w));
+            if (other.length >= 3 || other.some(w => w.replace(/\D/g, '').length >= 4)) return false;
             return visible.length < 3 || visible.filter(w => layer.includes(w)).length >= 0.6 * visible.length;
         }
 
@@ -2581,7 +2683,7 @@
                 const box = l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
                 return {
                     native: true, bbox: l.bbox, key: `n${l.block}/${l.paragraph}`, before: [],
-                    parts: whole ? inside.map(([x0, , x1, , start, end]) => ({ text: text.slice(start, end), x0: x0 + 3, x1: x1 - 3 })) :
+                    parts: whole ? inside.map(({ notRead, 0: x0, 2: x1, 4: start, 5: end }) => ({ text: text.slice(start, end), x0: x0 + 3, x1: x1 - 3, line: notRead === 'line' })) :
                         [{ text: text.slice(l.start, l.end), x0: box.x0, x1: box.x1 }]
                 };
             }).filter(l => l.parts.some(p => p.text.trim()));
@@ -2599,11 +2701,29 @@
                 if (at !== -1) l.unseen.splice(at, 1);
                 return at !== -1;
             };
+            // The native word must be near the OCR word. Its position comes from its place in the line.
+            const near = (l, word) => {
+                if (!l) return false;
+                const width = word.bbox.x1 - word.bbox.x0;
+                return l.parts.some(p => {
+                    for (let at = p.text.indexOf(word.text.trim()); at !== -1; at = p.text.indexOf(word.text.trim(), at + 1)) {
+                        if (Math.abs(p.x0 + (p.x1 - p.x0) * at / p.text.length - word.bbox.x0) <= 1.5 * width) return true;
+                    }
+                    return false;
+                });
+            };
             const rowOf = word => native.find(l => inRow(l, word.bbox));
             const all = ocrWords(blocks);
             const known = new Set(all.filter(w => onBox(w.bbox, boxes)));
             for (const word of known) take(rowOf(word), word);
-            for (const word of all) if (!known.has(word) && take(rowOf(word), word)) known.add(word);
+            for (const word of all) if (!known.has(word) && near(rowOf(word), word) && take(rowOf(word), word)) known.add(word);
+            // The words of a diagonal text, and the characters of a fill-in line, are already in the native text.
+            const diagonal = boxes.filter(b => b.notRead === 'diagonal');
+            const diagonalText = diagonal.map(b => text.slice(b[4], b[5])).join(' ').split(/\s+/);
+            for (const word of all) {
+                if (/^[_.\u00b7\u2026\-\u2010-\u2015|]+$/.test(word.text.trim()) && boxes.some(b => b.notRead === 'line' && onBox(word.bbox, [b.slice(0, 4)]))) known.add(word);
+                if (diagonalText.includes(word.text.trim()) && diagonal.some(b => onBox(word.bbox, [b.slice(0, 4)]))) known.add(word);
+            }
             (blocks || []).forEach((block, b) => block.paragraphs.forEach((paragraph, p) => paragraph.lines.forEach(line => {
                 // Native words divide an OCR line into runs.
                 const runs = [[]];
@@ -2616,9 +2736,11 @@
                     const edge = (k, f) => f(...run.map(w => w.bbox[k]));
                     const box = { x0: edge('x0', Math.min), y0: edge('y0', Math.min), x1: edge('x1', Math.max), y1: edge('y1', Math.max) };
                     const height = box.y1 - box.y0;
-                    const parts = run.map(w => ({ text: w.text.trim(), x0: w.bbox.x0, x1: w.bbox.x1, word: w }));
+                    const parts = run.map(w => ({ text: w.text.trim().replace(/^_+(?=[^_])|(?<=[^_])_+$/g, ''), x0: w.bbox.x0, x1: w.bbox.x1, word: w }));
                     const row = native.find(l => inRow(l, box));
                     if (row) {
+                        // A value on a fill-in line replaces the line.
+                        row.parts = row.parts.filter(p => !p.line || !parts.some(v => v.x0 < p.x1 && v.x1 > p.x0));
                         row.parts.push(...parts);
                         continue;
                     }
@@ -2664,19 +2786,23 @@
             return { text: result, layout: finishLines('hybrid', merged), lowConfidenceWords, added };
         }
 
-        // Pixels of an image, at most 1600 pixels wide and high, on a white page.
-        async function imagePixels(file) {
-            const bitmap = await createImageBitmap(file);
-            const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        // Pixels for visibleContent. A PDF page has a known resolution and keeps its size, so that small text stays
+        // visible. Other images become at most 1600 pixels wide and high.
+        async function imagePixels(item) {
+            const bitmap = await createImageBitmap(item.file);
+            const scale = item.pageNumber ? 1 : Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+            const width = Math.max(1, Math.round(bitmap.width * scale)), height = Math.max(1, Math.round(bitmap.height * scale));
             const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            canvas.width = width;
             const context = canvas.getContext('2d', { willReadFrequently: true });
-            context.fillStyle = '#fff';
-            context.fillRect(0, 0, canvas.width, canvas.height);
-            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-            bitmap.close();
-            return { image: context.getImageData(0, 0, canvas.width, canvas.height), scale };
+            const pixels = (top, size) => {
+                canvas.height = size;
+                context.fillStyle = '#fff';
+                context.fillRect(0, 0, width, size);
+                context.drawImage(bitmap, 0, -top, width, height);
+                return context.getImageData(0, 0, width, size).data;
+            };
+            return { image: { pixels, width, height, close: () => bitmap.close() }, scale };
         }
 
         // OCR of one page. Returns the new fields of the item and does not change the item.
@@ -2685,7 +2811,7 @@
             const { data } = await worker.recognize(item.file);
             const words = ocrWords(data.blocks);
             const boxes = !onlyOcr && item.nativeBoxes && (item.text || '').trim() ? item.nativeBoxes : [];
-            const reasons = [];
+            const reasons = formValueReason(item);
             let fields;
             if (boxes.length) {
                 const merged = mergeOcr(item.text, item.layout, boxes, data.blocks);
@@ -2704,11 +2830,16 @@
                 }).filter(w => w.confidence < LOW_CONFIDENCE).map(w => ({ ...w, confidence: Math.round(w.confidence) }));
                 fields = { text, layout: layoutFromOcr(data.blocks, text), lowConfidenceWords, extractionMethod: item.pageNumber ? 'pdf_ocr' : item.extractionMethod || null };
             }
-            const { image, scale } = await imagePixels(item.file);
-            const read = words.filter(w => w.confidence >= UNREADABLE).map(w => [w.bbox.x0 - 4, w.bbox.y0 - 4, w.bbox.x1 + 4, w.bbox.y1 + 4]);
-            const areas = visibleContent(image, [...boxes, ...read].map(box => box.slice(0, 4).map(v => v * scale)));
+            const { image, scale } = await imagePixels(item);
+            // Noise often gives words of one or two characters. They show that an area was read only if they are certain.
+            const certain = w => w.confidence >= (w.text.replace(/[^\p{L}\p{N}]/gu, '').length > 2 ? UNREADABLE : 80);
+            const read = words.filter(certain).map(w => [w.bbox.x0 - 4, w.bbox.y0 - 4, w.bbox.x1 + 4, w.bbox.y1 + 4]);
+            const areas = visibleContent(image, [...boxes, ...read].map(box => Object.assign(box.slice(0, 4).map(v => v * scale), { notRead: box.notRead })));
+            image.close();
             if (!fields.text.trim() && areas.length) reasons.push('no_text_found');
-            else if (contentNotRead(areas, image)) reasons.push('content_not_read');
+            // mergeOcr leaves out the words below UNREADABLE. A long one can be a name or a number.
+            else if (contentNotRead(areas, image) || verticalWords(words) || boxes.length && words.some(w => w.confidence < UNREADABLE && !onBox(w.bbox, boxes) &&
+                w.text.replace(/[^\p{L}\p{N}]/gu, '').length >= 4)) reasons.push('content_not_read');
             const added = words.filter(w => !onBox(w.bbox, boxes));
             const length = added.reduce((n, w) => n + w.text.length, 0);
             if (!boxes.length && length && added.reduce((n, w) => n + w.confidence * w.text.length, 0) / length < 50) reasons.push('low_confidence');
@@ -2728,8 +2859,8 @@
             const item = fileQueue.find(f => f.id === activeInspectorId);
             if (!item || !needsReview(item) || isProcessing) return;
             item.review = { ...item.review, reviewedAt: new Date().toISOString() };
-            // The user accepts the text that stayed after a failed OCR run.
-            if (item.status === 'error' && item.nativeBoxes) Object.assign(item, { status: 'completed', progress: 1, error: null, isOcrNeeded: false });
+            // The user accepts the current text after a failed OCR run. Without this, the export would omit the page.
+            if (item.status === 'error') Object.assign(item, { status: 'completed', progress: 1, error: null, isOcrNeeded: false });
             await db.pages.update(item.id, { review: item.review, status: item.status, error: item.error });
             inspectFile(item.id);
             updateExportButtonsState();
@@ -3071,10 +3202,15 @@
 
                                 // The text is complete only if it covers the visible content and agrees with it.
                                 const layout = nativeText ? layoutFromPdfItems(nativeItems, viewport, nativeText) : null;
-                                const nativeBoxes = nativeText ? pdfTextBoxes(nativeItems, viewport, nativeText) || [] : null;
-                                const complete = Boolean(nativeText) && !/[\uFFFD\uE000-\uF8FF\u0000-\u0008]/.test(nativeText) &&
-                                    visibleContent(context.getImageData(0, 0, canvas.width, canvas.height), nativeBoxes).length === 0 &&
-                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, (page.view[2] - page.view[0]) * (page.view[3] - page.view[1]));
+                                context.font = '100px sans-serif';
+                                const nativeBoxes = nativeText ? pdfTextBoxes(nativeItems, viewport, nativeText, part => context.measureText(part).width) || [] : null;
+                                // Form fields, stamps and notes are visible, but they are not in the text of the page.
+                                const annotations = await page.getAnnotations();
+                                const overlay = annotations.some(a => a.subtype !== 'Link');
+                                const image = { pixels: (top, size) => context.getImageData(0, top, canvas.width, size).data, width: canvas.width, height: canvas.height };
+                                const review = formValueNotShown(annotations, viewport, image) ? { reasons: ['form_value_not_shown'], reviewedAt: null } : null;
+                                const complete = Boolean(nativeText) && !overlay && textLooksNormal(nativeText) && visibleContent(image, nativeBoxes).length === 0 &&
+                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, viewport, nativeBoxes);
 
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
@@ -3097,7 +3233,7 @@
                                     type: file.type || 'application/pdf',
                                     isOcrNeeded: !complete,
                                     pageChecked: true,
-                                    review: null,
+                                    review,
                                     status: complete ? 'completed' : 'pending',
                                     progress: complete ? 1 : 0,
                                     text: nativeText,
@@ -3119,6 +3255,7 @@
                                     layout,
                                     nativeBoxes,
                                     pageChecked: true,
+                                    review,
                                     extractionMethod: itemData.extractionMethod,
                                     sourceCoordinates: itemData.sourceCoordinates,
                                     status: itemData.status,
@@ -3588,16 +3725,21 @@
             const statusTextEl = document.getElementById('engineStatusText');
             const paths = await tesseractPaths(lang);
             try {
-                return await Tesseract.createWorker(lang, 1, {
-                    ...paths,
-                    // Versioned key: an older build cached a different model under the default key.
-                    cachePath: 'tessdata-4.0.0',
-                    gzip: true,
-                    logger: m => {
-                        if (m && m.status) {
-                            statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
+                // Tesseract.js reports a start error only to errorHandler. Without this, a damaged file stops the app.
+                return await new Promise((resolve, reject) => {
+                    const limit = setTimeout(() => reject(new Error('The OCR engine did not start in 2 minutes')), 120000);
+                    Tesseract.createWorker(lang, 1, {
+                        ...paths,
+                        // Versioned key: an older build cached a different model under the default key.
+                        cachePath: 'tessdata-4.0.0',
+                        gzip: true,
+                        errorHandler: error => reject(new Error('The OCR engine did not start: ' + (error && error.message || error))),
+                        logger: m => {
+                            if (m && m.status) {
+                                statusTextEl.textContent = `${m.status} (${Math.round((m.progress || 0) * 100)}%)`;
+                            }
                         }
-                    }
+                    }).then(resolve, reject).finally(() => clearTimeout(limit));
                 });
             } finally {
                 if (paths.workerPath.startsWith('blob:')) URL.revokeObjectURL(paths.workerPath);
@@ -3681,6 +3823,8 @@
                         item.error = null;
                         await saveExtraction(item);
                     } catch (err) {
+                        // Stop ends the OCR engine. The page waits for the next start.
+                        if (shouldStop) break;
                         console.error(`Processing Error on ${item.name}:`, err);
                         item.status = 'error';
                         item.error = err.message || 'Processing Failed';
@@ -3690,7 +3834,7 @@
                             item.layout = null;
                         }
                         item.lowConfidenceWords = [];
-                        item.review = { reasons: ['ocr_failed'], reviewedAt: null };
+                        item.review = { reasons: [...formValueReason(item), 'ocr_failed'], reviewedAt: null };
                         await saveExtraction(item);
                     }
 
@@ -3775,6 +3919,10 @@
             document.getElementById('progressBarContainer').classList.add('hidden');
             document.getElementById('engineStatusText').textContent = 'Ready';
             document.getElementById('queueEtaText').textContent = 'Stopped';
+            // The page was not read. It waits for the next start.
+            for (const item of fileQueue) if (item.status === 'processing') Object.assign(item, { status: 'pending', progress: 0 });
+            updateQueueUI();
+            renderResultsGrid();
             showToast('Batch stopped', 'square');
         }
 
