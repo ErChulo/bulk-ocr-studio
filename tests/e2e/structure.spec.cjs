@@ -78,6 +78,10 @@ for(const edition of editions){
   await load();await scan(page);await blocked();await retain(page);expect((await exports(page)).jsonc.documents[0].pages).toHaveLength(2);
   await scan(page);expect(await page.evaluate(()=>piiExportBlocked())).toBe(false);
  });
+ test(`${edition}: a JSONC comment does not change a file name into an SSN`,async({page})=>{
+  await openEdition(page,edition);await page.evaluate(async()=>{for(const b of ['\u2028','\n','\r'])await processIncomingFiles([new File(['text'],`219${b}09${b}9999.txt`)]);});await scan(page);await retain(page);
+  const {jsonc,bytes}=await exports(page);expect(jsonc.documents).toHaveLength(3);expect(bytes).not.toContain('219 09 9999');
+ });
  test(`${edition}: 500 pages with 50 lines each`,async({page},info)=>{
   await openEdition(page,edition);const cdp=await page.context().newCDPSession(page);
   const heap=async()=>{await cdp.send('HeapProfiler.collectGarbage');return Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1e6);};

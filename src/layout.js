@@ -370,11 +370,12 @@
             return { source: 'text', blocks };
         }
 
-        // Join a word that a hyphen divides at a line end, and make white space uniform. Digits are never joined.
-        function cleanLines(lines, keepLines) {
-            const tidy = s => s.replace(/\s+/g, ' ').trim();
-            if (keepLines) return lines.map(tidy).join('\n');
-            return tidy(lines.join('\n').replace(/(\p{L})[-\u00ad][ \t]*\n\s*(?=\p{Ll})/gu, '$1'));
+        // Join a word that a hyphen divides at a line end, and make white space uniform. White space between two digits
+        // does not change: a changed form could show a value that the user redacted in that form.
+        function cleanText(raw, keepLines) {
+            const joined = keepLines ? raw : raw.replace(/(\p{L})[-\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, '$1');
+            return joined.trim().replace(/\s+/g, (space, at, all) =>
+                /\d/.test(all[at - 1]) && /\d/.test(all[at + space.length] || '') ? space : keepLines && /[\r\n]/.test(space) ? '\n' : ' ');
         }
 
         // Export form of one page. Cleaned text can show PII that the scan of the raw text did not see, for
@@ -382,7 +383,19 @@
         // other white space is also new: the user can redact one form of a value and keep the other form.
         function exportPage(item) {
             const text = item.text || '';
-            const { source, blocks } = layoutBlocks(text, item.layout);
+            let known = null;
+            const isNew = value => piiMatches(value).some(m => {
+                known = known || piiMatches(text).map(k => k.value);
+                return !known.some(k => k.includes(m.value));
+            });
+            const between = '\n\u0000\n';
+            let { source, blocks } = layoutBlocks(text, item.layout);
+            // A line can show a value that an overlapping match hid from the scan. Use the page as one line then.
+            if (isNew(blocks.flatMap(b => b.paragraphs.flat()).map(l => text.slice(l.start, l.end)).join(between))) {
+                const start = text.length - text.trimStart().length;
+                source = 'text';
+                blocks = [{ type: 'text', name: null, rows: null, paragraphs: [[{ start, end: text.trimEnd().length, confidence: null, bbox: null, edited: null }]] }];
+            }
             const cleaned = [];
             const result = {
                 pageNumber: item.pageNumber || null,
@@ -393,7 +406,7 @@
                     name: block.name,
                     paragraphs: block.paragraphs.map(lines => {
                         const paragraph = {
-                            cleanedText: cleanLines(lines.map(l => text.slice(l.start, l.end)), block.type !== 'text'),
+                            cleanedText: cleanText(text.slice(lines[0].start, lines[lines.length - 1].end), block.type !== 'text'),
                             cleanedTextOmitted: null,
                             lines: lines.map(l => ({
                                 rawText: text.slice(l.start, l.end),
@@ -410,20 +423,15 @@
                     rowsOmitted: null
                 }))
             };
-            let known = null;
-            const isNew = value => piiMatches(value).some(m => {
-                known = known || piiMatches(text).map(k => k.value);
-                return !known.some(k => k.includes(m.value));
-            });
             for (const block of result.blocks) {
-                if (block.rows && isNew(block.rows.map(r => r.cells.join('\n\u0000\n')).join('\n\u0000\n'))) {
+                if (block.rows && isNew(block.rows.map(r => r.cells.join(between)).join(between))) {
                     block.rows = null;
                     block.rowsOmitted = 'pii_check';
                     if (block.type === 'table') block.type = 'text';
                 }
             }
-            const changed = cleaned.filter(p => p.cleanedText !== p.lines.map(l => l.rawText).join('\n'));
-            if (changed.length && isNew(changed.map(p => p.cleanedText).join('\n\u0000\n'))) {
+            const changed = cleaned.filter(p => !text.includes(p.cleanedText));
+            if (changed.length && isNew(changed.map(p => p.cleanedText).join(between))) {
                 for (const p of changed) {
                     if (isNew(p.cleanedText)) {
                         p.cleanedText = null;

@@ -131,7 +131,20 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
   }
  });
  t('M3: cleaned text does not restore a redacted value that is divided elsewhere',()=>{
-  const p=page('Home [REDACTED_PHONE]\n\nWork 212\n555\n0187');assert.deepEqual(p.blocks.map(b=>[b.paragraphs[0].cleanedText,b.paragraphs[0].cleanedTextOmitted]),[['Home [REDACTED_PHONE]',null],[null,'pii_check']]);
+  const p=page('Home [REDACTED_PHONE]\n\nWork 212\n555\n0187');const all=JSON.stringify(p);assert(!all.includes('212 555 0187'));assert.equal(p.blocks[0].paragraphs[0].cleanedText,'Home [REDACTED_PHONE]');
+ });
+ t('C1, C3: cleaning does not change white space between digits, thus it cannot restore a redacted form',()=>{
+  const sheet='--- EXCEL SPREADSHEET: f.xlsx ---\n\n[Sheet: A]\n[REDACTED_PHONE]\nx\n212\n\n555-0187';const p=page(sheet,{kind:'spreadsheet',sheets:[sheet.indexOf('[Sheet')]});assert(!JSON.stringify(p).includes('212\\n555-0187'));
+  const q=page('[REDACTED_SSN] and  219  09 99994111 end');assert.equal(q.blocks[0].paragraphs[0].cleanedText,'[REDACTED_SSN] and 219  09 99994111 end');
+  assert.equal(page('in\tthe  year 2001\nand\u00a0more').blocks[0].paragraphs[0].cleanedText,'in the year 2001 and more');
+ });
+ t('C4: a line does not show a value that the scan of the page did not report',()=>{
+  const text='card 4111 1111 4111 1111 12345678 end of the line';const cut=text.indexOf('4111 1111 12');const line=(start,end)=>({start,end,confidence:null,bbox:null,block:0,paragraph:0,edited:false});
+  const p=page(text,{kind:'pdf_text',lines:[line(0,cut-1),line(cut,text.length)]});assert.deepEqual(raw(p),[text]);assert.equal(p.structureSource,'text');
+ });
+ t('a complete value next to a page break is not reported again as a divided value',()=>{
+  c.fileQueue=pdfPages(['text page 1','212 555 0187 call']);assert.deepEqual(js(c.dividedPiiFindings(1)),[]);
+  c.fileQueue=pdfPages(['212 555 0187 call 212','555 0187']);assert.equal(js(c.dividedPiiFindings(1)).length,1);
  });
  t('M4: an edit never puts data under the wrong sheet',()=>{
   const text='--- EXCEL SPREADSHEET: f.xlsx ---\n\n[Sheet: A]\na,b\n1,2\n\n\n[Sheet: B]\nc,d\n3,4';const layout={kind:'spreadsheet',sheets:[text.indexOf('[Sheet: A'),text.indexOf('[Sheet: B')]};

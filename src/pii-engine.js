@@ -256,7 +256,10 @@
                         for (const m of piiMatches(before + gap + after)) {
                             if (m.start >= before.length || m.end <= before.length + gap.length) continue;
                             const range1 = { start: from + m.start, end };
-                            const range2 = { start, end: start + m.end - before.length - gap.length };
+                            // The value is complete on one of the pages: the detectors report it there.
+                            const end2 = m.end - before.length - gap.length;
+                            if (piiMatches(before.slice(m.start)).concat(piiMatches(after.slice(0, end2))).some(k => k.type === m.type)) continue;
+                            const range2 = { start, end: start + end2 };
                             const id = 'pii_' + piiHash(JSON.stringify([first.id, second.id, 'page break', m.type, m.value.replace(/\s+/g, ' '), range1.start]));
                             findings.set(id, {
                                 id,

@@ -1798,7 +1798,8 @@ previewUrl
                 piiFindings: pbgcPiiFindings.length,
                 cleanedTextOmitted: pages.reduce((n, p) => n + p.blocks.flatMap(b => b.paragraphs).filter(x => x.cleanedTextOmitted).length, 0)
             };
-            const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, ' ');
+            // Use a visible mark, not a space: a space could change the name into a PII value.
+            const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, '\u2424');
 
             const parts = [
                 `{\n`,

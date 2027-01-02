@@ -347,7 +347,7 @@
             "string",
             "null"
           ],
-          "description": "Words divided at line ends are joined. White space is uniform."
+          "description": "Words divided at line ends are joined. White space is uniform, but it does not change between two digits."
         },
         "cleanedTextOmitted": {
           "enum": [

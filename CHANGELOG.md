@@ -26,6 +26,7 @@ For the release status, see `RELEASE_GATE.md`.
 - Corrections after the independent audit of the structure export:
   - **Export gate (owner decision):** a PII value that a page break divides between two pages is now a finding with severity high. It blocks all exports until it is redacted or reviewed. Redaction removes both parts.
   - After an edit that joins two lines, the export also joins them. Before, a line could show a value that the scan did not see.
+  - Cleaned text keeps the white space between digits, so that it cannot restore a redacted value. JSONC comments mark line breaks in file names with `␤`. If a line alone shows a value that the scan reported in another form, the page is exported as one line.
   - Cleaned text and table cells are omitted if they show a PII value in a form that the raw text does not have.
   - An edit of spreadsheet text does not put data under the wrong sheet. If a sheet title is lost, the export uses plain text blocks.
   - File intake continues in memory if browser storage is blocked or full, with a warning. Before, the intake stopped with no message, and files were lost.
