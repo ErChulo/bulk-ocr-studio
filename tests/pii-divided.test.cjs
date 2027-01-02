@@ -44,8 +44,10 @@ for(const edition of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html'])
  });
  t('a label with a number and a number on the next line do not block; the finding stays visible or is absent',()=>{
   const high=(...pages)=>{c.fileQueue=pdf(pages);return divided().filter(f=>f.severity==='high').map(f=>f.type);};
-  for(const text of ['Benefit: 88\n144 months of service','Participant: 5\n2019 plan year','Claim #12\n250 Main St','Annuity: 12\n01/02/2024 received','Annuity: 12345\n01/02/2024 received','Participant: 5012\n2019 plan year','Lot 437-88\n6797 units','Case no. 437-88\n6797 pages'])assert.deepEqual(high(text),[],text);
+  for(const text of ['Benefit: 88\n144 months of service','Participant: 5\n2019 plan year','Claim #12\n250 Main St','Annuity: 12\n01/02/2024 received','Annuity: 12345\n01/02/2024 received','Pay account: 12345\n2024-01-02 received','Participant: 5012\n2019 plan year','Lot 437-88\n6797 units','Case no. 437-88\n6797 pages'])assert.deepEqual(high(text),[],text);
   for(const text of ['The letter is for acct #: 4821\n37 and others','Her number is 219-09\n9999 on file','SS# 2190\n99999 end','Soc. Sec. No. 2190\n99999 end','S.S.N. 2190\n99999 end','SSN\n2190\n99999 end'])assert.equal(high(text).length,1,text);
+  for(const text of ['Name\n219\n09-9999\nend','Name\n21\n9-09-9999\nend','call 219-09-\n9999-01 end','Her ID number 219-09\n9999 end','Participant no. 219-09\n9999 end','call 212-5\n55-0187/0188 end','Acct: 12345\n67890','Acct: 1234\n567','Account: 12345\n67890 end','Plan no 123-\n456789 end','Plan no 123-\n456789-01 end','Pay acct: 12345\n67890-01 end'])assert.equal(high(text).length,1,text);
+  assert.deepEqual(high('Some text 219\nPage 1 of 2','09-9999 end\nPage 2 of 2'),['SSN']);assert.deepEqual(high('Some text\n219\nPage 1 of 2','09-9999 end\nPage 2 of 2'),['SSN']);
   assert.deepEqual(high('Some text\n12','3-45-6789 end'),[],'a page number before a number');
   assert.deepEqual(high('Some text 219','-09-9999 end'),['SSN']);
  });

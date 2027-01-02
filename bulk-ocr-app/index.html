@@ -1735,7 +1735,7 @@
 
         // Is a divided value clear (true), only possible (false), or no value (null)? left and right: its two parts.
         // context: the text before it. Two numbers that are next to each other by chance must not block an export.
-        function dividedValueIsClear(type, left, gap, right, context) {
+        function dividedValueIsClear(type, left, gap, right, context, lineEnd) {
             // The break can replace a separator.
             const has = form => (gap ? ['-', '.', ' '] : ['']).some(g => form.test(left + g + right));
             const label = (type === 'PHONE' ? /(?:phone|\btel|\bfax|\bcell|mobile)[^\d]{0,20}$/i : /(?:\bssn|\bs\.s\.n|\bss ?#|\bsoc(?:ial)?\.? sec|\bein|\btin|\btax(?:payer)? id|routing|\baba)[^\d]{0,20}$/i).test(context);
@@ -1756,8 +1756,8 @@
                 case 'SSN':
                     if (!has(/^\d{3}([-. ]?)\d{2}\1\d{4}$/)) return null;
                     // "Lot 437-88" and "6797 units"; a page number "12" on its own line and "3-45-6789".
-                    if (gap && /\b(?:lot|case|box|file|ref|invoice|order|unit|room|form|section|im|no|number)\b[.:# ]*$/i.test(context) && !label) return false;
-                    if (/^\d{1,3}$/.test(left) && /^\d/.test(right) && /\n\s*$/.test(context) && !label) return false;
+                    if (gap && /\b(?:lot|case|box|file|ref|invoice|order|unit|room|form|section|im)\b(?: ?(?:no|number)\b)?[.:# ]*$/i.test(context) && !label) return false;
+                    if (!lineEnd && /^\d{1,3}$/.test(left) && /^\d/.test(right) && !/^\d{3}\|\d\d-\d{4}$/.test(left + '|' + right) && /\n\s*$/.test(context) && !label) return false;
                     // "3" and "12-05-2024" are a number and a date.
                     return label || /[-.]/.test(left + right) && !/^\d\d?-\d\d?-(?:19|20)\d\d$/.test(right);
                 default: // EIN_OR_ROUTING. "10-12" and "34567" are ordinary numbers.
@@ -1800,7 +1800,7 @@
                         raw = raw || (lineEnd ? piiMatches(first.text.slice(from, start + size)) : []);
                         if (raw.some(k => k.type === m.type && k.start < before.length && k.end > start - from)) continue;
                         const context = before.slice(Math.max(0, m.start - 50), m.start), next = after.slice(end2, end2 + 2);
-                        let clear = gap && atBreak || dividedValueIsClear(m.type, left, gap, right, context);
+                        let clear = gap && atBreak || dividedValueIsClear(m.type, left, gap, right, context, lineEnd);
                         // "45" and "11. Next item": the second number is the number of a list item.
                         if (!clear && /^\d{1,3}$/.test(right) && /^[.)]\s/.test(after.slice(end2))) continue;
                         if (piiMatches(left).some(k => k.type === m.type)) {
@@ -1808,10 +1808,16 @@
                             if (gap || !clear || !(m.type === 'EMAIL' ? right.includes('.') : /^\d+$/.test(right) && !/^[-/.,:]\d/.test(next))) continue;
                             clear = false;
                         }
-                        // "Benefit: 88" and "144 months" are two lines of a form. "12345" and "01/02/2024": a date follows.
-                        if (clear && !(gap && atBreak) && !['EMAIL', 'AWS_KEY', 'DOB'].includes(m.type) && (/^[-/]\d/.test(next)
-                            || ['BANK_ACCOUNT', 'PENSION_ACCOUNT', 'PLAN_ID'].includes(m.type) && /\d/.test(left)
-                                && (m.value.replace(/\D/g, '').length < 6 || /^\s*$/.test(context.slice(context.lastIndexOf('\n') + 1))))) clear = false;
+                        // "219-09-99" and "12/31/2024": the second part is the first number of a date.
+                        const date = after.match(/^(?:(\d{1,2})([-/])\d{1,2}\2(?:\d{2}|\d{4})|((?:19|20)\d\d)([-/])\d{1,2}\4\d{1,2})(?!\d)/);
+                        if (clear && date && right === (date[1] || date[3])) clear = false;
+                        // "Benefit: 88" and "144 months" are two lines of a form.
+                        if (clear && !(gap && atBreak) && ['BANK_ACCOUNT', 'PENSION_ACCOUNT', 'PLAN_ID'].includes(m.type) && /\d/.test(left)) {
+                            const digits = m.value.replace(/\D/g, '').length;
+                            const wholeLine = /^\s*(?:\n|$)/.test(after.slice(end2)), formLine = /(?:^|\n)\s*$/.test(context);
+                            if (!(wholeLine && digits >= 6)
+                                && (digits < 6 || formLine && (m.type === 'PENSION_ACCOUNT' || m.type === 'BANK_ACCOUNT' && digits < 8))) clear = false;
+                        }
                         // Columns of numbers and rows of a table are not wrapped lines.
                         if (clear === null || !clear && lineEnd && (first.columns || !/\p{L}{3}/u.test(before.slice(before.lastIndexOf('\n') + 1) + after.split('\n', 1)[0]))) continue;
                         const range1 = { start: from + m.start, end }, range2 = { start, end: start + end2 };
