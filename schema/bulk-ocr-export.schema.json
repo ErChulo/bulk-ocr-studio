@@ -170,7 +170,7 @@
         },
         "extractedText": {
           "type": "string",
-          "description": "Raw text. An empty line separates PDF pages."
+          "description": "Raw text. The line \"[page break]\" separates PDF pages; it is not in the source."
         },
         "sourcePageCount": {
           "type": "integer",
@@ -239,7 +239,8 @@
         "type",
         "name",
         "paragraphs",
-        "rows"
+        "rows",
+        "rowsOmitted"
       ],
       "properties": {
         "type": {
@@ -288,6 +289,13 @@
               "minItems": 1
             }
           ]
+        },
+        "rowsOmitted": {
+          "enum": [
+            "pii_check",
+            null
+          ],
+          "description": "pii_check: a cell shows a PII pattern that the raw text does not show."
         }
       },
       "allOf": [

@@ -1576,7 +1576,7 @@ previewUrl
                 item.lowConfidenceWords = item.lowConfidenceWords || [];
                 const edit = textEdit(item.text || '', newText);
                 moveLowConfWords(item.lowConfidenceWords, item.text || '', edit);
-                item.layout = moveLayout(item.layout, [edit], newText);
+                item.layout = editLayout(item.layout, item.text || '', newText);
                 item.text = newText;
                 await db.pages.update(item.id, { text: newText, layout: item.layout || null, lowConfidenceWords: item.lowConfidenceWords });
                 renderResultsGrid();
@@ -1815,6 +1815,13 @@ previewUrl
             return parts.join('');
         }
 
+        // The scan reads each page separately. Tell the user where a value can be divided between two pages.
+        function showStructuredExportToast(format) {
+            const places = piiAcrossPages();
+            if (!places.length) showToast(`${format} downloaded`, 'message-square-code');
+            else showToast(`${format} downloaded. Possible PII divided between pages, not in the scan: ${places[0]}${places.length > 1 ? ` and ${places.length - 1} more` : ''}. Review them.`, 'alert-circle');
+        }
+
         // JSONL: one JSON document on each line. Each document has the same form as in the JSONC export.
         function exportAsJsonl() {
             if (!piiExportGuard()) return;
@@ -1824,7 +1831,7 @@ previewUrl
                 return;
             }
             downloadBlob(new Blob(documents.map(d => JSON.stringify(d) + '\n'), { type: 'application/x-ndjson;charset=utf-8' }), `batch-${getFormattedTimestamp()}.jsonl`);
-            showToast('JSONL downloaded', 'message-square-code');
+            showStructuredExportToast('JSONL');
         }
 
         // Open JSONC Preview Modal
@@ -1869,7 +1876,7 @@ previewUrl
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showToast('LLM-ready JSONC downloaded', 'message-square-code');
+            showStructuredExportToast('JSONC');
             toggleModal('jsoncPreviewModal', false);
         }
 

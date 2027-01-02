@@ -14,7 +14,7 @@ For the release status, see `RELEASE_GATE.md`.
 - Folder drop: load all files. Before, only the first 100 entries of each folder, and only the first dropped folder, were loaded.
 - Low-confidence wizard: show each word one time. Before, Accept skipped every second word. A correction now changes only the selected word, not all equal words on the page. If the position is not certain, nothing changes and a message appears.
 - JSONC export: add the page structure `pages[] > blocks[] > paragraphs[] > lines[]` with the confidence of each OCR line, a low-confidence mark (below 75), and the position. `cleanedText` joins words divided at line ends and makes white space uniform; raw text is unchanged. The output has a `schemaVersion` and a JSON Schema (`schema/bulk-ocr-export.schema.json`, also in the offline package).
-- **Changed for JSONC consumers:** a PDF with n pages is now one document with n pages, not n documents. `extractedText` contains all pages. `metadata.totalItems` still counts pages; `metadata.totalDocuments` counts documents. The `.json` export is unchanged.
+- **Changed for JSONC consumers:** a PDF with n pages is now one document with n pages, not n documents. `extractedText` contains all pages, with the line `[page break]` between them. `metadata.totalItems` still counts pages; `metadata.totalDocuments` counts documents. The `.json` export is unchanged.
 - Tables: export rows and cells only if the structure is certain (CSV, spreadsheets, and strictly aligned OCR or PDF lines with a numeric column). Otherwise the lines stay as they are.
 - JSONL export: one document on each line, behind the same PII export gate.
 - The stored structure holds positions only, not text. Thus a redaction applies to all exports. If cleaned text shows a PII pattern that the raw text does not show, it is omitted and marked `pii_check`.
@@ -23,6 +23,11 @@ For the release status, see `RELEASE_GATE.md`.
 - GitHub Pages: stop the publication of `offline.html`. It could not work without the `vendor/` files. The offline ZIP is the only offline distribution.
 - Remove `scripts/sync_pii.py`. `scripts/build_editions.py` replaces it.
 - PII window: replace "Compliant with PBGC IM…" by "Designed with reference to PBGC IM…". The application claims no compliance and no approval. The PII report files are now `pii-review-report-…`, not `pii-compliance-report-…`; their contents are unchanged.
+- Corrections after the independent audit of the structure export:
+  - Joined PDF pages do not form a new PII value. A message names pages where a value can be divided.
+  - After an edit that joins two lines, the export also joins them. Before, a line could show a value that the scan did not see.
+  - Cleaned text and table cells are omitted if they show a PII value in a form that the raw text does not have.
+  - An edit of spreadsheet text does not put data under the wrong sheet. If a sheet title is lost, the export uses plain text blocks.
 
 ## v1.11.0-rc.2 — PII defect remediation and license notices (office-testing gates)
 

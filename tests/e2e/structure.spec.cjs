@@ -31,7 +31,7 @@ for(const edition of editions){
   const {jsonc}=await exports(page);const docs=Object.fromEntries(jsonc.documents.map(d=>[d.name,d]));expect(Object.keys(docs).sort()).toEqual([...names].sort());
   const source={'two-page.pdf':'pdf_text','table.csv':'csv','sample.xls':'spreadsheet','sample.xlsx':'spreadsheet','sample.xlsm':'spreadsheet'};
   for(const [name,d] of Object.entries(docs)){
-   expect(d.extractedText,name).toBe(queue.filter(f=>f.source===name).map(f=>f.text).join('\n\n'));
+   expect(d.extractedText,name).toBe(queue.filter(f=>f.source===name).map(f=>f.text).join('\n\n[page break]\n\n'));
    const want=source[name]||(/image|scanned/.test(name)?'ocr':'text');for(const p of d.pages)expect(p.structureSource,name).toBe(want);
    for(const l of lines(d)){expect(d.extractedText).toContain(l.rawText);expect(l.confidence===null,name).toBe(want!=='ocr');}
   }
@@ -64,6 +64,12 @@ for(const edition of editions){
   await area.fill(text.replace('987.00','988.00').replace(/SSN: [\d-]+/,'the value')+'\nadded line');await scan(page);
   const d=(await exports(page)).jsonc.documents[0];expect(lines(d).at(-1)).toMatchObject({rawText:'added line',edited:true,confidence:null});
   expect(d.extractedText).toContain('988.00');expect(lines(d)[0].confidence).toBeGreaterThan(75);
+ });
+ test(`${edition}: a value divided between two PDF pages gives a warning and no joined value`,async({page})=>{
+  await openEdition(page,edition);await page.evaluate(()=>{fileQueue=['Native text. Date of birth:','04/12/1951 and more'].map((text,i)=>({id:'p'+i,name:`s.pdf (p. ${i+1})`,path:'s.pdf',sourceFilename:'s.pdf',sourceId:'S',pageNumber:i+1,sourcePageCount:2,type:'application/pdf',size:1,status:'completed',text,lowConfidenceWords:[],layout:null}));updateExportButtonsState();});
+  await scan(page);expect(await page.evaluate(()=>pbgcPiiFindings.length)).toBe(0);
+  const {jsonc}=await exports(page);expect(jsonc.documents[0].extractedText).toBe('Native text. Date of birth:\n\n[page break]\n\n04/12/1951 and more');
+  await expect(page.locator('#toastMessage')).toContainText('s.pdf, pages 1 and 2');
  });
  test(`${edition}: 500 pages with 50 lines each`,async({page},info)=>{
   await openEdition(page,edition);const cdp=await page.context().newCDPSession(page);
