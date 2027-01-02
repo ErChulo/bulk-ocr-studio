@@ -105,6 +105,25 @@ for(const edition of editions){
   await page.waitForFunction(()=>window.reading);await page.evaluate(()=>stopBatchOCR());await page.waitForTimeout(300);expect((await queue(page))[0]).toMatchObject({status:'pending',review:null});expect(await exportAll(page)).toBe(null);
   await page.evaluate(()=>{Tesseract.createWorker=realWorker;});await start(page);expect((await queue(page))[0]).toMatchObject({status:'completed',review:null});await scan(page);await decide(page,'retain');valid(await exportAll(page));
  });
+ t('a value on printed placeholder text, and a tilted stamp, need a review',async page=>{
+  await add(page,'placeholders.pdf','tilted-stamps.pdf');await start(page);for(const f of await queue(page))expect.soft([f.name,f.review!==null||/219.09.9999/.test(f.text)],f.text.slice(-120)).toEqual([f.name,true]);
+ });
+ t('short isolated dark or vertical text, and a very short page with a wrong character map, need a review',async page=>{
+  await add(page,'short-isolated.pdf','wrong-map-tiny.pdf');await start(page);for(const f of await queue(page))expect.soft([f.name,f.review!==null],f.text.slice(-60)).toEqual([f.name,true]);
+ });
+ t('an empty form field on native text, and a logo, cause no review',async page=>{
+  await add(page,'empty-field.pdf','drawing.pdf');await start(page);expect((await queue(page)).map(f=>[f.status,f.review])).toEqual([['completed',null],['completed',null]]);
+ });
+ t('Stop and a quick Start read all pages and leave no OCR worker',async page=>{
+  await page.evaluate(()=>{window.workers=0;const make=createOcrWorker;createOcrWorker=async()=>{const w=await make();workers++;const end=w.terminate.bind(w);let ended=false;w.terminate=async()=>{if(!ended){ended=true;workers--;}return end();};return w;};
+   // Stop after the recognition of the first page, and start again at once.
+   const pixels=imagePixels;let first=true;imagePixels=async item=>{if(first){first=false;setTimeout(()=>{stopBatchOCR();setTimeout(()=>{window.again=startBatchOCR();},window.gap);},0);}return pixels(item);};window.firstAgain=()=>{first=true;window.again=null;};});
+  for(const gap of [0,50]){
+   await page.evaluate(()=>{fileQueue=[];});await add(page,'scanned.pdf','hybrid.pdf','form.pdf');await page.evaluate(async gap=>{window.gap=gap;firstAgain();startBatchOCR();while(!again)await new Promise(r=>setTimeout(r,10));await again;},gap);
+   await expect.poll(async()=>page.evaluate(()=>isProcessing||fileQueue.some(f=>f.status==='processing'))).toBe(false);const q=await queue(page);expect(q.map(f=>f.status)).toEqual(['completed','completed','completed']);
+   expect(q[0].text).toContain('24680');expect(q[1].text).toContain('219-09-9999');expect(q[2].text).toContain('Date of birth');await expect.poll(()=>page.evaluate(()=>workers)).toBe(0);
+  }
+ });
  t('a reviewed page is in the export, also if OCR failed',async page=>{
   await add(page,'scanned.pdf','searchable.pdf');await page.evaluate(()=>{Tesseract.createWorker=async()=>({recognize:async()=>{throw new Error('synthetic failure');},terminate:async()=>{}});});await start(page);
   await scan(page);await decide(page,'retain');expect(await exportAll(page)).toBe(null);await page.evaluate(async()=>{inspectFile(fileQueue[0].id);await markPageReviewed();});await scan(page);await decide(page,'retain');

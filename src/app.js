@@ -211,6 +211,7 @@
                 sourcePageCount: p.sourcePageCount || null,
                 layout: p.layout || null,
                 nativeBoxes: p.nativeBoxes || null,
+                overlays: p.overlays || [],
                 lastModified: p.lastModified ?? null,
                 sourceFilename: p.sourceFilename || p.name,
                 pageNumber: p.pageNumber || null,
@@ -262,7 +263,9 @@
         let fileQueue = [];
         let isProcessing = false;
         let isPaused = false;
-        let shouldStop = false;
+        // Each start has its own number. Stop changes the number, thus an old run cannot change an item or use the worker
+        // of a new run.
+        let ocrRun = 0;
         let activeInspectorId = null;
         let currentWorker = null;
         let startTime = 0;
@@ -506,8 +509,9 @@
                                 const overlay = annotations.some(a => a.subtype !== 'Link');
                                 const image = { pixels: (top, size) => context.getImageData(0, top, canvas.width, size).data, width: canvas.width, height: canvas.height };
                                 const review = formValueNotShown(annotations, viewport, image) ? { reasons: ['form_value_not_shown'], reviewedAt: null } : null;
-                                const complete = Boolean(nativeText) && !overlay && textLooksNormal(nativeText) && visibleContent(image, nativeBoxes).length === 0 &&
-                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, viewport, nativeBoxes);
+                                const overlays = nativeText ? formFieldAreas(annotations, viewport) : [];
+                                const check = Boolean(nativeText) && textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, viewport, nativeBoxes, overlays);
+                                const complete = Boolean(nativeText) && !overlay && !check && textLooksNormal(nativeText) && visibleContent(image, nativeBoxes).length === 0;
 
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
@@ -524,6 +528,7 @@
                                     sourcePageCount: pdfDoc.numPages,
                                     layout,
                                     nativeBoxes,
+                                    overlays,
                                     extractionMethod: complete ? 'native_pdf_text' : nativeText ? 'hybrid' : 'pdf_ocr',
                                     sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
                                     size: file.size,
@@ -551,6 +556,7 @@
                                     sourcePageCount: itemData.sourcePageCount,
                                     layout,
                                     nativeBoxes,
+                                    overlays,
                                     pageChecked: true,
                                     review,
                                     extractionMethod: itemData.extractionMethod,
@@ -1007,7 +1013,9 @@
 
             isProcessing = true;
             isPaused = false;
-            shouldStop = false;
+            const run = ++ocrRun;
+            const stopped = () => run !== ocrRun;
+            let worker = null;
             startTime = Date.now();
             
             document.getElementById('startBtn').setAttribute('disabled', 'true');
@@ -1043,18 +1051,20 @@
             try {
                 if (needsOcr) {
                     showLoadingSpinner('Initializing Tesseract OCR', 'Loading language model data...');
-                    currentWorker = await createOcrWorker();
+                    worker = await createOcrWorker();
+                    if (stopped()) return;
+                    currentWorker = worker;
                     hideLoadingSpinner();
                 }
 
                 for (let i = 0; i < fileQueue.length; i++) {
-                    if (shouldStop) break;
+                    if (stopped()) break;
                     
                     while (isPaused) {
                         await new Promise(r => setTimeout(r, 200));
-                        if (shouldStop) break;
+                        if (stopped()) break;
                     }
-                    if (shouldStop) break;
+                    if (stopped()) break;
 
                     const item = fileQueue[i];
                     if (item.status === 'completed') continue;
@@ -1067,14 +1077,19 @@
                     document.getElementById('currentProcessingLabel').textContent = `Processing (${i+1}/${fileQueue.length}): ${item.name}`;
 
                     try {
-                        if (item.isOcrNeeded && currentWorker) Object.assign(item, await readPage(currentWorker, item, false), { pageChecked: true });
+                        if (item.isOcrNeeded) {
+                            if (!worker) throw new Error('The OCR engine is not available');
+                            const result = await readPage(worker, item, false);
+                            if (stopped()) break;
+                            Object.assign(item, result, { pageChecked: true });
+                        }
                         item.status = 'completed';
                         item.progress = 1;
                         item.error = null;
                         await saveExtraction(item);
                     } catch (err) {
                         // Stop ends the OCR engine. The page waits for the next start.
-                        if (shouldStop) break;
+                        if (stopped()) break;
                         console.error(`Processing Error on ${item.name}:`, err);
                         item.status = 'error';
                         item.error = err.message || 'Processing Failed';
@@ -1095,17 +1110,19 @@
                     updateTokenEstimate();
                 }
 
-                if (currentWorker) {
-                    await currentWorker.terminate();
-                    currentWorker = null;
-                }
             } catch (err) {
+                if (stopped()) return;
                 console.error('Engine error:', err);
                 showToast('Engine Error: ' + (err.message || err), 'alert-circle');
             } finally {
-                hideLoadingSpinner();
-                await updateDbCountBadge();
+                if (worker) await worker.terminate().catch(() => {});
+                if (!stopped()) {
+                    currentWorker = null;
+                    hideLoadingSpinner();
+                    await updateDbCountBadge();
+                }
             }
+            if (stopped()) return;
 
             // Cleanup & Reset state
             isProcessing = false;
@@ -1155,7 +1172,7 @@
         }
 
         function stopBatchOCR() {
-            shouldStop = true;
+            ocrRun++;
             isPaused = false;
             hideLoadingSpinner();
             if (currentWorker) {

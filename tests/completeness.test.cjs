@@ -29,7 +29,7 @@ for(const file of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
   assert.equal(c.textLooksNormal('This is the amount of the benefit that we pay to you for each month of the year'),true);
   assert.equal(c.textLooksNormal('El pago mensual de la pensión es para el participante y su cónyuge en el año'),true);
   assert.equal(c.textLooksNormal('Uijt qbhf ibt uif psejobsz ufyu pg b mfuufs up uif qbsujdjqbou boe ju'),false);
-  assert.equal(c.textLooksNormal('Total 1,250.00 2,300.00'),true);assert.equal(c.textLooksNormal('Total \uFFFD\uFFFD'),false);
+  assert.equal(c.textLooksNormal('Total 1,250.00 2,300.00'),true);assert.equal(c.textLooksNormal('Synthetic PDF page one'),true);assert.equal(c.textLooksNormal('Dmbjn sfdpse TTO; 32:-1:'),false,'a very short text');assert.equal(c.textLooksNormal('1,250.00 2,300.00'),true);assert.equal(c.textLooksNormal('Total \uFFFD\uFFFD'),false);
  });
  t('a vertical row of short uncertain words is vertical text; bullets, numbers and a table border are not',()=>{
   const row=(n,step,conf,text,w=20)=>Array.from({length:n},(_,i)=>({text,confidence:conf,bbox:{x0:100,y0:100+i*step,x1:100+w,y1:118+i*step}}));
@@ -38,6 +38,17 @@ for(const file of ['bulk-ocr-app/index.html','o-bulk-ocr-studio/index.html']){
  t('a row of dots that OCR reads as letters is not lost text; a value of normal height is',()=>{
   const line=Object.assign([100,100,400,133,0,10],{notRead:'line'});const w=(text,h)=>({text,confidence:5,bbox:{x0:110,y0:130-h,x1:390,y1:130}});
   assert.equal(c.leaderNoise(w('....ccevicc..',12),[line]),true);assert.equal(c.leaderNoise(w('overran',4),[line]),true);assert.equal(c.leaderNoise(w('Jane Roe....',18),[line]),false);assert.equal(c.leaderNoise(w('219099999',12),[line]),false);
+ });
+ t('a group of uncertain words is found, also on a page with good words; single uncertain words are not a group',()=>{
+  const w=(text,confidence,x,y)=>({text,confidence,bbox:{x0:x,y0:y,x1:x+text.length*12,y1:y+20}});const good=Array.from({length:30},(_,i)=>w('benefit',96,100,i*40));
+  assert.equal(c.uncertainGroup([...good,w('ReCE',31,400,100),w('710-09',16,410,125),w('0324',50,460,100)]),true);assert.equal(c.uncertainGroup([...good,w('ReCE',31,400,100),w('710-09',16,410,500),w('0324',50,460,900)]),false);assert.equal(c.uncertainGroup(good),false);
+ });
+ t('an image or field on native text must show the same text',()=>{
+  const text='SSN: XXX-XX-XXXX State TX';const boxes=[[100,100,300,130,0,16],[100,200,250,230,17,25]];const w=(t,x,y,confidence=30)=>({text:t,confidence,bbox:{x0:x,y0:y,x1:x+t.length*10,y1:y+20}});
+  const differs=(area,...words)=>c.overlayDiffers(text,boxes,[area],words);
+  assert.equal(differs([150,100,300,130],w('219-09-9999',160,105)),true);assert.equal(differs([150,100,300,130],w('XXX-XX-XXXX',160,105)),false);
+  assert.equal(differs([180,200,250,230],w('OH',190,205,80)),true);assert.equal(differs([180,200,250,230],w('TX',190,205,80)),false);
+  assert.equal(differs([150,100,300,130,1]),true,'a field with a value that OCR does not see');assert.equal(differs([150,100,300,130]),false);assert.equal(differs([400,400,500,430,1]),false,'not on native text');
  });
  t('fill-in lines and diagonal text do not hide other text',()=>{
   const viewport={convertToViewportPoint:(x,y)=>[x,800-y]};const item=(str,x,y,width,t=[12,0,0,12])=>({str,transform:[...t,x,y],width,height:12});

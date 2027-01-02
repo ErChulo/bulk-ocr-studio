@@ -941,6 +941,7 @@
                 sourcePageCount: p.sourcePageCount || null,
                 layout: p.layout || null,
                 nativeBoxes: p.nativeBoxes || null,
+                overlays: p.overlays || [],
                 lastModified: p.lastModified ?? null,
                 sourceFilename: p.sourceFilename || p.name,
                 pageNumber: p.pageNumber || null,
@@ -2156,7 +2157,7 @@
                 const pages = (fileQueue || []).filter(f => f.review && !f.review.reviewedAt);
                 const unread = (fileQueue || []).filter(f => f.status === 'pending' || f.status === 'processing' || (f.status === 'error' && !f.review));
                 const reason = unread.length
-                    ? unread.length + ' item(s) are not read yet. Select Process, or remove them: ' + unread[0].name + (unread.length > 1 ? ', …' : '')
+                    ? unread.length + ' item(s) are not read yet. Select Process, or clear the queue: ' + unread[0].name + (unread.length > 1 ? ', …' : '')
                     : pages.length
                     ? pages.length + ' page(s) can be incomplete. Open and review: ' + pages[0].name + (pages.length > 1 ? ', …' : '')
                     : !piiScanIsCurrent()
@@ -2576,11 +2577,14 @@
         // Frequent words of English and Spanish. Normal sentences have some of them.
         const FREQUENT = /^(the|of|and|to|in|is|for|on|by|this|that|with|you|your|or|an?|are|be|as|at|from|not|de|la|el|los|las|que|y|en|un|una|por|para|con|del|se|su|al|es|no)$/i;
 
-        // False if the characters can be wrong: invalid characters, or 8 or more words without a frequent word.
+        // False if the characters can be wrong: invalid characters, 8 or more words without a frequent word, or fewer
+        // words with very few vowels. OCR then examines the page.
         function textLooksNormal(text) {
             if (/[\uFFFD\uE000-\uF8FF\u0000-\u0008]/.test(text)) return false;
             const words = text.match(/\p{L}+/gu) || [];
-            return words.length < 8 || words.filter(w => FREQUENT.test(w)).length >= 0.03 * words.length;
+            if (words.length >= 8) return words.filter(w => FREQUENT.test(w)).length >= 0.03 * words.length;
+            const letters = words.filter(w => w.length >= 4).join('');
+            return (letters.match(/[aeiouyáéíóúü]/gi) || []).length >= 0.2 * letters.length;
         }
 
         // True if a text or choice field has a value, but its area on the page image is empty. Some PDF files have the
@@ -2601,6 +2605,51 @@
                 }
                 return high - low < 30;
             });
+        }
+
+        // Areas of form fields that have a value: [x0, y0, x1, y1, 1]. Only the positions are stored, not the values.
+        function formFieldAreas(annotations, viewport) {
+            return annotations.filter(a => ['Tx', 'Ch'].includes(a.fieldType) && !(a.annotationFlags & 34) && String(a.fieldValue ?? '').trim()).map(a => {
+                const [xa, ya, xb, yb] = viewport.convertToViewportRectangle(a.rect);
+                return [...[Math.min(xa, xb), Math.min(ya, yb), Math.max(xa, xb), Math.max(ya, yb)].map(Math.round), 1];
+            });
+        }
+
+        // True if an image or a form field on native text shows other text than the native text at that position, for
+        // example a value on a printed placeholder. The merge ignores OCR words on native text.
+        function overlayDiffers(text, boxes, overlays, words) {
+            const plain = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+            const meets = ([a0, b0, a1, b1], [x0, y0, x1, y1]) => Math.min(a1, x1) - Math.max(a0, x0) > 8 && Math.min(b1, y1) - Math.max(b0, y0) > 8;
+            return overlays.some(area => {
+                const under = boxes.filter(b => !b.notRead && meets(b, area));
+                if (!under.length) return false;
+                const layer = plain(under.map(b => text.slice(b[4], b[5])).join(''));
+                const seen = words.filter(w => meets([w.bbox.x0, w.bbox.y0, w.bbox.x1, w.bbox.y1], area) && plain(w.text));
+                // A field has a value, but OCR sees nothing at its position.
+                if (area[4] && !seen.length) return true;
+                return seen.some(w => onBox(w.bbox, under) && !layer.includes(plain(w.text)) &&
+                    (plain(w.text).length >= 3 || plain(w.text).length === 2 && w.confidence >= 60));
+            });
+        }
+
+        // OCR of tilted text gives a group of uncertain words. The average of the page hides such a group.
+        function uncertainGroup(words) {
+            const size = w => w.text.replace(/[^\p{L}\p{N}]/gu, '').length;
+            const left = words.filter(w => size(w) && w.confidence < 60);
+            while (left.length) {
+                const group = [left.pop()];
+                for (let i = 0; i < group.length; i++) {
+                    const a = group[i].bbox, near = 1.5 * Math.min(60, Math.max(16, a.y1 - a.y0));
+                    for (let k = left.length - 1; k >= 0; k--) {
+                        const b = left[k].bbox;
+                        if (Math.max(a.x0 - b.x1, b.x0 - a.x1) <= near && Math.max(a.y0 - b.y1, b.y0 - a.y1) <= near) group.push(...left.splice(k, 1));
+                    }
+                }
+                const length = group.reduce((n, w) => n + size(w), 0);
+                const average = group.reduce((n, w) => n + w.confidence * size(w), 0) / length;
+                if (group.length >= 3 && (length >= 8 && average < 45 || length >= 5 && average < 25)) return true;
+            }
+            return false;
         }
 
         // OCR cannot correct this reason, because the value is not in the page image.
@@ -2627,14 +2676,15 @@
         }
 
         // True if the text layer can differ from the visible text: invisible text, a large image on the page, or an
-        // image that touches a text box. boxes: see pdfTextBoxes.
-        function textLayerNeedsCheck({ fnArray, argsArray }, OPS, viewport, boxes) {
+        // image that touches a text box. boxes: see pdfTextBoxes. The small images that touch a box go into overlays.
+        function textLayerNeedsCheck({ fnArray, argsArray }, OPS, viewport, boxes, overlays) {
             const multiply = ([a, b, c, d, e, f], [g, h, i, j, k, l]) =>
                 [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
             const images = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject]);
             const groups = new Set([OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat, OPS.paintImageMaskXObjectGroup, OPS.paintInlineImageXObjectGroup]);
             let matrix = [1, 0, 0, 1, 0, 0];
             const stack = [];
+            let check = false;
             for (let i = 0; i < fnArray.length; i++) {
                 const op = fnArray[i], args = argsArray[i];
                 if (op === OPS.save) stack.push(matrix);
@@ -2644,18 +2694,21 @@
                     stack.push(matrix);
                     if (args[0]) matrix = multiply(matrix, args[0]);
                 }
-                else if (op === OPS.setTextRenderingMode && args[0] === 3 || groups.has(op)) return true;
+                else if (op === OPS.setTextRenderingMode && args[0] === 3 || groups.has(op)) check = true;
                 else if (images.has(op)) {
                     const [a, b, c, d, e, f] = matrix;
                     const corners = [[e, f], [e + a, f + b], [e + c, f + d], [e + a + c, f + b + d]].map(p => viewport.convertToViewportPoint(...p));
                     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
                     const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
                     const shared = ([x0, y0, x1, y1]) => [Math.min(box.x1, x1) - Math.max(box.x0, x0), Math.min(box.y1, y1) - Math.max(box.y0, y0)];
-                    if ((box.x1 - box.x0) * (box.y1 - box.y0) >= 0.25 * viewport.width * viewport.height) return true;
-                    if (boxes.some(known => shared(known).every(size => size > 8))) return true;
+                    if ((box.x1 - box.x0) * (box.y1 - box.y0) >= 0.25 * viewport.width * viewport.height) check = true;
+                    else if (boxes.some(known => shared(known).every(size => size > 8))) {
+                        check = true;
+                        overlays.push([box.x0, box.y0, box.x1, box.y1].map(Math.round));
+                    }
                 }
             }
-            return false;
+            return check;
         }
 
         const ocrWords = blocks => (blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words))).filter(w => w.text && w.text.trim());
@@ -2673,6 +2726,8 @@
             const visible = words.filter(w => w.confidence >= 60 && onBox(w.bbox, boxes)).map(w => plain(w.text)).filter(w => w.length >= 3);
             const expected = text.split(/\s+/).filter(w => plain(w).length >= 3).length;
             if (expected >= 8 && visible.length < 0.3 * expected) return false;
+            // A very short text: no visible word is in the layer.
+            if (expected < 8 && visible.length && !visible.some(w => layer.includes(w))) return false;
             // A certain number or several certain words that are not in the layer: other text is on top of this text.
             const other = words.filter(w => w.confidence >= 90 && onBox(w.bbox, boxes)).map(w => plain(w.text)).filter(w => w.length >= 4 && !layer.includes(w));
             if (other.length >= 3 || other.some(w => w.replace(/\D/g, '').length >= 4)) return false;
@@ -2812,6 +2867,69 @@
             return { image: { pixels, width, height, close: () => bitmap.close() }, scale };
         }
 
+        // Examine the remaining areas one by one, because OCR of the full page does not see short, dark or tilted text.
+        // True if OCR reads a word in one of them. Light text on dark becomes dark text on light first.
+        async function textInAreas(worker, item, areas, scale) {
+            const bitmap = await createImageBitmap(item.file);
+            try {
+                for (const area of [...areas].sort((a, b) => b.tiles - a.tiles).slice(0, 12)) {
+                    const x = Math.max(0, area.x0 / scale - 28), y = Math.max(0, area.y0 / scale - 28);
+                    const width = Math.min(bitmap.width, area.x1 / scale + 28) - x, height = Math.min(bitmap.height, area.y1 / scale + 28) - y;
+                    const zoom = Math.min(3, Math.max(1, 120 / Math.min(width, height)));
+                    const w = width * zoom, h = height * zoom;
+                    const turns = height > 1.1 * width ? [0, 90, -90] : [0];
+                    // A high and wide area can have tilted lines.
+                    if (area.tiles >= 16 && Math.min(width, height) >= 64) turns.push(15, -15, 30, -30, 45, -45);
+                    let inverted = false;
+                    for (const turn of turns) {
+                        const angle = turn * Math.PI / 180, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(w * cos + h * sin) + 40;
+                        canvas.height = Math.round(w * sin + h * cos) + 40;
+                        const context = canvas.getContext('2d', { willReadFrequently: true });
+                        context.fillStyle = '#fff';
+                        context.fillRect(0, 0, canvas.width, canvas.height);
+                        context.translate(canvas.width / 2, canvas.height / 2);
+                        context.rotate(angle);
+                        context.drawImage(bitmap, x, y, width, height, -w / 2, -h / 2, w, h);
+                        if (!turn) {
+                            const data = context.getImageData(Math.round(canvas.width * 0.35), Math.round(canvas.height * 0.4), Math.ceil(canvas.width * 0.3), Math.ceil(canvas.height * 0.2)).data;
+                            const levels = data.filter((v, i) => i % 4 === 1).sort();
+                            inverted = levels[levels.length >> 1] < 128;
+                        }
+                        if (inverted) {
+                            // White minus the image inverts it. Keep only the dark part: a light border becomes a dark frame.
+                            context.globalCompositeOperation = 'difference';
+                            context.setTransform(1, 0, 0, 1, 0, 0);
+                            context.fillRect(0, 0, canvas.width, canvas.height);
+                            const image = context.getImageData(0, 0, canvas.width, canvas.height), pixels = image.data;
+                            const columns = canvas.width, rows = canvas.height;
+                            // Remove the dark frame: start at the edges and continue through dark pixels.
+                            const open = [];
+                            for (let cx = 0; cx < columns; cx++) open.push(cx, (rows - 1) * columns + cx);
+                            for (let cy = 0; cy < rows; cy++) open.push(cy * columns, cy * columns + columns - 1);
+                            while (open.length) {
+                                const at = open.pop();
+                                if (pixels[at * 4 + 1] >= 128) continue;
+                                pixels.fill(255, at * 4, at * 4 + 4);
+                                if (at % columns) open.push(at - 1);
+                                if (at % columns < columns - 1) open.push(at + 1);
+                                if (at >= columns) open.push(at - columns);
+                                if (at < (rows - 1) * columns) open.push(at + columns);
+                            }
+                            context.putImageData(image, 0, 0);
+                        }
+                        const { data } = await worker.recognize(canvas);
+                        const long = turn % 90 ? 4 : 2, sure = turn % 90 ? 80 : 60;
+                        if (ocrWords(data.blocks).some(word => word.confidence >= sure && word.text.replace(/[^\p{L}\p{N}]/gu, '').length >= long)) return true;
+                    }
+                }
+            } finally {
+                bitmap.close();
+            }
+            return false;
+        }
+
         // OCR of one page. Returns the new fields of the item and does not change the item.
         // onlyOcr: ignore the text in the PDF.
         async function readPage(worker, item, onlyOcr) {
@@ -2822,7 +2940,7 @@
             let fields;
             if (boxes.length) {
                 const merged = mergeOcr(item.text, item.layout, boxes, data.blocks);
-                if (!textLayerAgrees(item.text, boxes, words)) reasons.push('text_layer_differs');
+                if (!textLayerAgrees(item.text, boxes, words) || overlayDiffers(item.text, boxes, item.overlays || [], words)) reasons.push('text_layer_differs');
                 fields = merged.added ? { text: merged.text, layout: merged.layout, lowConfidenceWords: merged.lowConfidenceWords, extractionMethod: 'hybrid' } :
                     { text: item.text, layout: item.layout, lowConfidenceWords: item.lowConfidenceWords || [], extractionMethod: 'native_pdf_text' };
             } else {
@@ -2847,9 +2965,10 @@
             // mergeOcr leaves out the words below UNREADABLE. A long one can be a name or a number.
             else if (contentNotRead(areas, image) || verticalWords(words) || boxes.length && words.some(w => w.confidence < UNREADABLE && !onBox(w.bbox, boxes) && !leaderNoise(w, boxes) &&
                 w.text.replace(/[^\p{L}\p{N}]/gu, '').length >= 4)) reasons.push('content_not_read');
+            else if (await textInAreas(worker, item, areas, scale)) reasons.push('content_not_read');
             const added = words.filter(w => !onBox(w.bbox, boxes));
             const length = added.reduce((n, w) => n + w.text.length, 0);
-            if (!boxes.length && length && added.reduce((n, w) => n + w.confidence * w.text.length, 0) / length < 50) reasons.push('low_confidence');
+            if (!boxes.length && length && added.reduce((n, w) => n + w.confidence * w.text.length, 0) / length < 50 || uncertainGroup(added)) reasons.push('low_confidence');
             return { ...fields, review: reasons.length ? { reasons, reviewedAt: null } : null };
         }
 
@@ -2972,7 +3091,9 @@
         let fileQueue = [];
         let isProcessing = false;
         let isPaused = false;
-        let shouldStop = false;
+        // Each start has its own number. Stop changes the number, thus an old run cannot change an item or use the worker
+        // of a new run.
+        let ocrRun = 0;
         let activeInspectorId = null;
         let currentWorker = null;
         let startTime = 0;
@@ -3216,8 +3337,9 @@
                                 const overlay = annotations.some(a => a.subtype !== 'Link');
                                 const image = { pixels: (top, size) => context.getImageData(0, top, canvas.width, size).data, width: canvas.width, height: canvas.height };
                                 const review = formValueNotShown(annotations, viewport, image) ? { reasons: ['form_value_not_shown'], reviewedAt: null } : null;
-                                const complete = Boolean(nativeText) && !overlay && textLooksNormal(nativeText) && visibleContent(image, nativeBoxes).length === 0 &&
-                                    !textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, viewport, nativeBoxes);
+                                const overlays = nativeText ? formFieldAreas(annotations, viewport) : [];
+                                const check = Boolean(nativeText) && textLayerNeedsCheck(await page.getOperatorList(), pdfjsLib.OPS, viewport, nativeBoxes, overlays);
+                                const complete = Boolean(nativeText) && !overlay && !check && textLooksNormal(nativeText) && visibleContent(image, nativeBoxes).length === 0;
 
                                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                                 const pageFile = new File([blob], `${file.name}_page_${pageNum}.png`, { type: 'image/png' });
@@ -3234,6 +3356,7 @@
                                     sourcePageCount: pdfDoc.numPages,
                                     layout,
                                     nativeBoxes,
+                                    overlays,
                                     extractionMethod: complete ? 'native_pdf_text' : nativeText ? 'hybrid' : 'pdf_ocr',
                                     sourceCoordinates: nativeItems.map(x => ({ x: x.transform && x.transform[4], y: x.transform && x.transform[5], width: x.width, height: x.height })),
                                     size: file.size,
@@ -3261,6 +3384,7 @@
                                     sourcePageCount: itemData.sourcePageCount,
                                     layout,
                                     nativeBoxes,
+                                    overlays,
                                     pageChecked: true,
                                     review,
                                     extractionMethod: itemData.extractionMethod,
@@ -3725,7 +3849,9 @@
 
             isProcessing = true;
             isPaused = false;
-            shouldStop = false;
+            const run = ++ocrRun;
+            const stopped = () => run !== ocrRun;
+            let worker = null;
             startTime = Date.now();
             
             document.getElementById('startBtn').setAttribute('disabled', 'true');
@@ -3761,18 +3887,20 @@
             try {
                 if (needsOcr) {
                     showLoadingSpinner('Initializing Tesseract OCR', 'Loading language model data...');
-                    currentWorker = await createOcrWorker();
+                    worker = await createOcrWorker();
+                    if (stopped()) return;
+                    currentWorker = worker;
                     hideLoadingSpinner();
                 }
 
                 for (let i = 0; i < fileQueue.length; i++) {
-                    if (shouldStop) break;
+                    if (stopped()) break;
                     
                     while (isPaused) {
                         await new Promise(r => setTimeout(r, 200));
-                        if (shouldStop) break;
+                        if (stopped()) break;
                     }
-                    if (shouldStop) break;
+                    if (stopped()) break;
 
                     const item = fileQueue[i];
                     if (item.status === 'completed') continue;
@@ -3785,14 +3913,19 @@
                     document.getElementById('currentProcessingLabel').textContent = `Processing (${i+1}/${fileQueue.length}): ${item.name}`;
 
                     try {
-                        if (item.isOcrNeeded && currentWorker) Object.assign(item, await readPage(currentWorker, item, false), { pageChecked: true });
+                        if (item.isOcrNeeded) {
+                            if (!worker) throw new Error('The OCR engine is not available');
+                            const result = await readPage(worker, item, false);
+                            if (stopped()) break;
+                            Object.assign(item, result, { pageChecked: true });
+                        }
                         item.status = 'completed';
                         item.progress = 1;
                         item.error = null;
                         await saveExtraction(item);
                     } catch (err) {
                         // Stop ends the OCR engine. The page waits for the next start.
-                        if (shouldStop) break;
+                        if (stopped()) break;
                         console.error(`Processing Error on ${item.name}:`, err);
                         item.status = 'error';
                         item.error = err.message || 'Processing Failed';
@@ -3813,17 +3946,19 @@
                     updateTokenEstimate();
                 }
 
-                if (currentWorker) {
-                    await currentWorker.terminate();
-                    currentWorker = null;
-                }
             } catch (err) {
+                if (stopped()) return;
                 console.error('Engine error:', err);
                 showToast('Engine Error: ' + (err.message || err), 'alert-circle');
             } finally {
-                hideLoadingSpinner();
-                await updateDbCountBadge();
+                if (worker) await worker.terminate().catch(() => {});
+                if (!stopped()) {
+                    currentWorker = null;
+                    hideLoadingSpinner();
+                    await updateDbCountBadge();
+                }
             }
+            if (stopped()) return;
 
             // Cleanup & Reset state
             isProcessing = false;
@@ -3873,7 +4008,7 @@
         }
 
         function stopBatchOCR() {
-            shouldStop = true;
+            ocrRun++;
             isPaused = false;
             hideLoadingSpinner();
             if (currentWorker) {

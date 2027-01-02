@@ -104,3 +104,31 @@ def headers(p):
   h=Image.new('RGB',(170,46),'white');ImageDraw.Draw(h).text((4,2),f'Year {2018+k}',fill='black',font=sans(34));im.paste(h.rotate(90,expand=True),(300+k*200,1500));d.text((290+k*200,1700),str(100+k*11),fill='black',font=sans(34))
  data=io.BytesIO();im.save(data,format='PNG');data.seek(0);p.drawImage(ImageReader(data),0,0,612,792)
 pdf('rotated-headers.pdf',headers)
+# Values on printed placeholders, tilted stamps, short isolated text, and very short pages with a wrong character map.
+def placeholder(line,text=None,field=None):
+ def page(p):
+  native(p);label(p,line,500)
+  if field: p.acroForm.textfield(name='value',value=field,x=95,y=497,width=110,height=16,borderWidth=0,fontSize=11,forceBorder=False)
+  else: p.drawImage(scan([text],(360,50),34,4),98,499,120,16.7)
+ return page
+pdf('placeholders.pdf',placeholder('SSN: XXX-XX-XXXX',SSN),placeholder('SSN: XXX-XX-XXXX',field=SSN),placeholder('SSN: (    ) (    ) (    ) (    )',SSN),placeholder('Name: (print name here)','Jane Roe'),placeholder('Name: |       |       |       |',field='Jane Roe'),placeholder('State: [Select one]','Ohio'))
+pdf('empty-field.pdf',lambda p:(native(p),label(p,'Name:',500),p.acroForm.textfield(name='empty',value='',x=62,y=497,width=110,height=16,borderWidth=0,forceBorder=False)))
+def letter(paint):
+ def page(p):
+  im=Image.new('RGB',(1700,2200),'white');d=ImageDraw.Draw(im)
+  for i in range(10): d.text((150,300+i*90),f'The amount of the benefit in line {i+1} is shown in the table below',fill='black',font=sans(40))
+  paint(im,d);data=io.BytesIO();im.save(data,format='PNG');data.seek(0);p.drawImage(ImageReader(data),0,0,612,792)
+ return page
+def stamp(angle):
+ def paint(im,d):
+  s=Image.new('L',(460,130),0);t=ImageDraw.Draw(s);t.text((10,8),'RECEIVED 03 2024',fill=255,font=sans(42));t.text((10,68),SSN,fill=255,font=sans(42));s=s.rotate(angle,expand=True);im.paste((0,0,0),(900,1400),s)
+ return letter(paint)
+def dark(text):
+ def paint(im,d): d.rectangle((300,1500,470,1570),fill='black');d.text((325,1512),text,fill='white',font=sans(40))
+ return letter(paint)
+def side(text):
+ def paint(im,d): h=Image.new('RGB',(len(text)*26+10,46),'white');ImageDraw.Draw(h).text((4,2),text,fill='black',font=sans(36));im.paste(h.rotate(90,expand=True),(60,1500))
+ return letter(paint)
+pdf('tilted-stamps.pdf',stamp(15),stamp(30));pdf('short-isolated.pdf',dark('4031'),dark('$812'),side('9999'),side('FORM A'))
+tiny=b'BT /F1 14 Tf 60 700 Td (Claim record) Tj 0 -40 Td (SSN: '+SSN.encode()+b') Tj ET'
+(out/'wrong-map-tiny.pdf').write_bytes(objects(b'<</Type/Catalog/Pages 2 0 R>>',b'<</Type/Pages/Count 1/Kids[3 0 R]>>',page+b'>>',font+b'/ToUnicode 6 0 R>>',stream(tiny),stream(cmap)))

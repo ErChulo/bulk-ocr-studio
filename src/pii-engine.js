@@ -692,7 +692,7 @@
                 const pages = (fileQueue || []).filter(f => f.review && !f.review.reviewedAt);
                 const unread = (fileQueue || []).filter(f => f.status === 'pending' || f.status === 'processing' || (f.status === 'error' && !f.review));
                 const reason = unread.length
-                    ? unread.length + ' item(s) are not read yet. Select Process, or remove them: ' + unread[0].name + (unread.length > 1 ? ', …' : '')
+                    ? unread.length + ' item(s) are not read yet. Select Process, or clear the queue: ' + unread[0].name + (unread.length > 1 ? ', …' : '')
                     : pages.length
                     ? pages.length + ' page(s) can be incomplete. Open and review: ' + pages[0].name + (pages.length > 1 ? ', …' : '')
                     : !piiScanIsCurrent()
